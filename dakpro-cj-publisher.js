@@ -1,7 +1,7 @@
 // ============================================================
 // DAKPRO ÉLITE — dakpro-cj-publisher.js
-// MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF, 
-// COMMISSIONS CONFIGURÉES (5% AFF + 25% PLAT = 30%) & PUBLICATION EN MASSE
+// MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
+// DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES & EN MASSE
 // ============================================================
 
 import {
@@ -13,6 +13,283 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { init as returnToCatalog } from "./dakpro-global-importer.js";
+
+export const DEFAULT_CATEGORIES = [
+  "Habits Femme","Robes & Jupes","Hauts & Blouses","Jeans & Pantalons Femme",
+  "Manteaux & Vestes Femme","Lingerie & Shapewear","Maillots de Bain & Plage",
+  "Pulls, Cardigans & Sweats Femme","Combinaisons & Ensembles Femme",
+  "Habits Homme","T-Shirts & Polos","Chemises & Costumes",
+  "Pantalons & Survêtements","Blousons & Vestes Homme","Sous-Vêtements & Chaussettes",
+  "Casquettes, Chapeaux & Ceintures",
+  "Chaussures Bébé","Chaussures Enfants","Baskets & Sneakers Homme/Femme",
+  "Talons, Sandales & Escarpins","Mocassins & Chaussures Ville",
+  "Bottes & Chaussures Sécurité","Claquettes & Pantoufles",
+  "Sacs à Main & Pochettes","Sacs à Dos & Cartables",
+  "Valises & Sacs de Voyage","Portefeuilles & Porte-Cartes",
+  "Montres Homme & Femme","Montres Connectées (Smartwatch)",
+  "Bagues, Colliers & Bracelets","Boucles d'Oreilles & Parures",
+  "Lunettes de Soleil & Vue",
+  "Perruques & Mèches Naturelles","Maquillage & Rouge à Lèvres",
+  "Soins Visage & Corps","Onglerie & Faux Ongles",
+  "Parfums & Déodorants","Tondeuses, Sèche-Cheveux & Lisseurs",
+  "Santé, Massage & Bien-être","Compléments & Soins Bien-être",
+  "Puériculture & Biberons","Vêtements Bébé & Enfant",
+  "Chaussures & Chaussons Bébé","Poussettes, Porte-Bébés & Lits",
+  "Jouets Éducatifs & Peluches","Voitures Télécommandées & Drones",
+  "Dessins Animés & Figurines","Jeux de Société & Loisirs Créatifs",
+  "Smartphones & Téléphones","Coques, Films & Supports Téléphone",
+  "Chargeurs Rapides, Câbles & PowerBank","Écouteurs & Casques Bluetooth",
+  "Enceintes Bluetooth & Audio","Ordinateurs Portables & Tablettes",
+  "Souris, Claviers, SSD & Hubs","Routeurs WiFi 4G/5G & Réseau",
+  "Caméras Surveillance & Sécurité","TV Box Android & Projecteurs",
+  "Consoles & Manettes Jeux Vidéo","Appareils Photo, Trépieds & Ring Light",
+  "Motos Électriques","Scooters & Trottinettes",
+  "Batteries & Chargeurs Moto","Motos à Carburant",
+  "Motos Cross & Quads","Casques & Équipements Moto",
+  "Accessoires Intérieur/Extérieur Auto","Pièces Détachées Auto & Moto",
+  "Échappement & Silencieux","Freins & Amortisseurs",
+  "Moteur, Carburateur & Bougie","Autoradio Android, GPS & Caméra",
+  "Pneus, Jantes & Compresseurs","Nettoyage & Entretien Auto",
+  "Ustensiles de Cuisine & Marmites","Petit Électroménager (Blender, Air Fryer)",
+  "Cafetières, Bouilloires & Mixeurs","Rangement, Organisation & Bocaux",
+  "Meubles & Rangement Maison","Draps, Couettes & Rideaux",
+  "Décoration Murale & Horloges","Lampes, Veilleuses & Éclairage Ambiance",
+  "Aspirateurs & Nettoyage Maison","Salle de Bain & Robinetterie",
+  "Panneaux, Onduleurs & Kits Solaires","Projecteurs, Lampadaires & Ampoules LED",
+  "Perceuses & Outils Électriques","Coffrets à Outils & Quincaillerie",
+  "Serrures Connectées & Alarmes",
+  "Football, Basketball & Sports Collectifs","Fitness, Musculation & Yoga",
+  "Vélos & Accessoires Cyclisme","Camping, Tentes & Randonnée",
+  "Pêche & Chasse","Instruments de Musique & Studio",
+  "Jardinage, Arrosage & Agriculture","Accessoires Chiens, Chats & Animaux",
+  "Toilettage & Gamelles Animaux","Fournitures Scolaires & Bureau",
+  "Équipements Commerce & Emballage","Impression à la Demande (POD) & Cadeaux"
+];
+
+function normalizeText(str = "") {
+  return String(str)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const KEYWORD_RULES = [
+  { cat: "Smartphones & Téléphones", keys: ["smartphone", "telephone", "phone", "iphone", "android", "galaxy", "redmi", "tecno", "infinix", "mobile"] },
+  { cat: "Coques, Films & Supports Téléphone", keys: ["coque", "phone case", "screen protector", "film trempe", "support telephone", "magsafe"] },
+  { cat: "Chargeurs Rapides, Câbles & PowerBank", keys: ["chargeur", "charger", "cable", "powerbank", "power bank", "usb", "type c", "pd"] },
+  { cat: "Écouteurs & Casques Bluetooth", keys: ["ecouteur", "earbud", "airpods", "casque bluetooth", "headphone", "tws"] },
+  { cat: "Enceintes Bluetooth & Audio", keys: ["enceinte", "speaker", "soundbar", "audio bluetooth", "caisson"] },
+  { cat: "Ordinateurs Portables & Tablettes", keys: ["laptop", "ordinateur", "notebook", "tablette", "tablet", "ipad", "macbook"] },
+  { cat: "Souris, Claviers, SSD & Hubs", keys: ["souris", "mouse", "clavier", "keyboard", "ssd", "hub", "adaptateur", "cle usb"] },
+  { cat: "Routeurs WiFi 4G/5G & Réseau", keys: ["routeur", "router", "wifi", "4g", "5g", "modem", "repeater", "reseau"] },
+  { cat: "Caméras Surveillance & Sécurité", keys: ["camera surveillance", "cctv", "ip camera", "securite", "babyphone", "sonnette"] },
+  { cat: "TV Box Android & Projecteurs", keys: ["projecteur", "projector", "tv box", "android tv", "mini projecteur"] },
+  { cat: "Consoles & Manettes Jeux Vidéo", keys: ["manette", "gamepad", "joystick", "console", "gaming", "ps5", "ps4", "retro gaming"] },
+  { cat: "Appareils Photo, Trépieds & Ring Light", keys: ["ring light", "trepied", "tripod", "appareil photo", "camera photo", "gimbal", "stabilisateur", "micro"] },
+
+  { cat: "Montres Connectées (Smartwatch)", keys: ["smartwatch", "montre connectee", "fitness tracker", "watch ultra", "band"] },
+  { cat: "Montres Homme & Femme", keys: ["montre", "watch", "quartz", "chronographe", "bracelet montre"] },
+  { cat: "Bagues, Colliers & Bracelets", keys: ["bague", "ring", "collier", "necklace", "bracelet", "chaine", "pendentif"] },
+  { cat: "Boucles d'Oreilles & Parures", keys: ["boucle d oreille", "earring", "parure", "jewelry set"] },
+  { cat: "Lunettes de Soleil & Vue", keys: ["lunette", "sunglasses", "glasses", "solaire", "monture"] },
+
+  { cat: "Perruques & Mèches Naturelles", keys: ["perruque", "wig", "meche", "hair", "lace", "frontal", "closure", "cheveux"] },
+  { cat: "Maquillage & Rouge à Lèvres", keys: ["maquillage", "makeup", "rouge a levres", "lipstick", "lip gloss", "fond de teint", "eyeliner", "mascara", "fard"] },
+  { cat: "Soins Visage & Corps", keys: ["serum", "creme visage", "skincare", "soin visage", "soin corps", "lotion", "nettoyant visage", "masque visage"] },
+  { cat: "Onglerie & Faux Ongles", keys: ["faux ongles", "nail", "ongle", "manucure", "uv nail", "vernis"] },
+  { cat: "Parfums & Déodorants", keys: ["parfum", "perfume", "fragrance", "deodorant", "eau de toilette"] },
+  { cat: "Tondeuses, Sèche-Cheveux & Lisseurs", keys: ["tondeuse", "trimmer", "clipper", "seche cheveux", "hair dryer", "lisseur", "hair straightener", "epilateur"] },
+  { cat: "Santé, Massage & Bien-être", keys: ["massage", "massager", "pistolet massage", "therapie", "posture", "orthopedique", "sante", "bien etre"] },
+  { cat: "Compléments & Soins Bien-être", keys: ["complement", "vitamine", "detox", "bien etre"] },
+
+  { cat: "Baskets & Sneakers Homme/Femme", keys: ["basket", "sneaker", "running shoe", "chaussure sport", "tennis"] },
+  { cat: "Talons, Sandales & Escarpins", keys: ["talon", "heel", "sandale", "sandal", "escarpin", "mule"] },
+  { cat: "Mocassins & Chaussures Ville", keys: ["mocassin", "loafer", "chaussure ville", "dress shoe", "oxford"] },
+  { cat: "Bottes & Chaussures Sécurité", keys: ["botte", "boot", "chaussure securite", "safety shoe", "work boot"] },
+  { cat: "Claquettes & Pantoufles", keys: ["claquette", "slipper", "pantoufle", "slide", "tong"] },
+  { cat: "Chaussures Bébé", keys: ["chaussure bebe", "baby shoe", "chausson bebe"] },
+  { cat: "Chaussures Enfants", keys: ["chaussure enfant", "kid shoe", "children shoe"] },
+
+  { cat: "Sacs à Main & Pochettes", keys: ["sac a main", "handbag", "pochette", "clutch", "tote bag", "shoulder bag"] },
+  { cat: "Sacs à Dos & Cartables", keys: ["sac a dos", "backpack", "cartable", "school bag"] },
+  { cat: "Valises & Sacs de Voyage", keys: ["valise", "luggage", "sac de voyage", "travel bag", "duffel"] },
+  { cat: "Portefeuilles & Porte-Cartes", keys: ["portefeuille", "wallet", "porte carte", "card holder"] },
+
+  { cat: "Robes & Jupes", keys: ["robe", "dress", "jupe", "skirt"] },
+  { cat: "Hauts & Blouses", keys: ["blouse", "haut", "crop top", "tunique", "camisole"] },
+  { cat: "Jeans & Pantalons Femme", keys: ["jean femme", "pantalon femme", "legging", "yoga pants"] },
+  { cat: "Manteaux & Vestes Femme", keys: ["manteau femme", "veste femme", "blazer femme", "cardigan femme"] },
+  { cat: "Lingerie & Shapewear", keys: ["lingerie", "shapewear", "soutien gorge", "bra", "gaine"] },
+  { cat: "Maillots de Bain & Plage", keys: ["maillot de bain", "bikini", "swimsuit", "swimwear", "plage"] },
+  { cat: "Pulls, Cardigans & Sweats Femme", keys: ["pull femme", "sweat femme", "hoodie femme"] },
+  { cat: "Combinaisons & Ensembles Femme", keys: ["combinaison", "jumpsuit", "ensemble femme", "co ord"] },
+  { cat: "Habits Femme", keys: ["femme", "women", "woman", "lady", "female"] },
+
+  { cat: "T-Shirts & Polos", keys: ["t shirt", "tshirt", "polo", "tee"] },
+  { cat: "Chemises & Costumes", keys: ["chemise", "shirt", "costume", "suit", "cravate"] },
+  { cat: "Pantalons & Survêtements", keys: ["survetement", "tracksuit", "jogging", "pantalon", "pants", "trousers", "short"] },
+  { cat: "Blousons & Vestes Homme", keys: ["blouson", "veste", "jacket", "coat", "hoodie", "sweatshirt"] },
+  { cat: "Sous-Vêtements & Chaussettes", keys: ["boxer", "chaussette", "sock", "sous vetement", "underwear"] },
+  { cat: "Casquettes, Chapeaux & Ceintures", keys: ["casquette", "cap", "chapeau", "hat", "ceinture", "belt", "bonnet"] },
+  { cat: "Habits Homme", keys: ["homme", "men", "man", "male"] },
+
+  { cat: "Puériculture & Biberons", keys: ["biberon", "puericulture", "baby bottle", "tire lait", "bavoir"] },
+  { cat: "Vêtements Bébé & Enfant", keys: ["vetement bebe", "vetement enfant", "baby clothes", "kids clothes", "romper", "body bebe"] },
+  { cat: "Chaussures & Chaussons Bébé", keys: ["chausson", "baby booties"] },
+  { cat: "Poussettes, Porte-Bébés & Lits", keys: ["poussette", "stroller", "porte bebe", "baby carrier", "lit bebe"] },
+
+  { cat: "Voitures Télécommandées & Drones", keys: ["drone", "rc car", "voiture telecommandee", "quadcopter"] },
+  { cat: "Dessins Animés & Figurines", keys: ["figurine", "anime", "action figure", "doll", "poupee"] },
+  { cat: "Jeux de Société & Loisirs Créatifs", keys: ["jeu de societe", "puzzle", "loisir creatif", "montessori"] },
+  { cat: "Jouets Éducatifs & Peluches", keys: ["peluche", "plush", "jouet", "toy", "jouet educatif"] },
+
+  { cat: "Motos Électriques", keys: ["moto electrique", "electric motorcycle", "e bike"] },
+  { cat: "Scooters & Trottinettes", keys: ["trottinette", "scooter", "kick scooter"] },
+  { cat: "Batteries & Chargeurs Moto", keys: ["batterie moto", "chargeur moto"] },
+  { cat: "Motos à Carburant", keys: ["moto", "motorcycle"] },
+  { cat: "Motos Cross & Quads", keys: ["quad", "atv", "cross", "dirt bike"] },
+  { cat: "Casques & Équipements Moto", keys: ["casque moto", "helmet", "gants moto", "equipement moto"] },
+  { cat: "Autoradio Android, GPS & Caméra", keys: ["autoradio", "car stereo", "carplay", "android auto", "gps", "dashcam", "camera recul"] },
+  { cat: "Pneus, Jantes & Compresseurs", keys: ["compresseur air", "tire inflator", "pneu", "jante", "valve"] },
+  { cat: "Nettoyage & Entretien Auto", keys: ["nettoyage auto", "car wash", "aspirateur voiture", "car vacuum", "polish", "entretien auto"] },
+  { cat: "Échappement & Silencieux", keys: ["echappement", "exhaust", "silencieux", "muffler"] },
+  { cat: "Freins & Amortisseurs", keys: ["frein", "brake", "amortisseur", "shock absorber", "suspension"] },
+  { cat: "Moteur, Carburateur & Bougie", keys: ["moteur", "engine", "carburateur", "bougie", "spark plug", "filtre a air"] },
+  { cat: "Accessoires Intérieur/Extérieur Auto", keys: ["accessoire voiture", "car accessory", "support voiture", "housse siege", "led voiture"] },
+  { cat: "Pièces Détachées Auto & Moto", keys: ["piece auto", "piece moto", "auto parts", "car parts"] },
+
+  { cat: "Ustensiles de Cuisine & Marmites", keys: ["marmite", "casserole", "poele", "ustensile cuisine", "cookware", "couteau cuisine", "planche decouper"] },
+  { cat: "Petit Électroménager (Blender, Air Fryer)", keys: ["air fryer", "friteuse", "blender", "mixer", "hachoir", "gaufrier", "petit electromenager"] },
+  { cat: "Cafetières, Bouilloires & Mixeurs", keys: ["bouilloire", "kettle", "cafetiere", "coffee maker", "mousseur lait"] },
+  { cat: "Rangement, Organisation & Bocaux", keys: ["rangement", "organizer", "bocal", "boite conservation", "distributeur", "etagere"] },
+  { cat: "Meubles & Rangement Maison", keys: ["meuble", "table", "chaise", "armoire", "placard", "furniture"] },
+  { cat: "Draps, Couettes & Rideaux", keys: ["drap", "couette", "rideau", "oreiller", "taie", "bedding", "curtain"] },
+  { cat: "Décoration Murale & Horloges", keys: ["horloge", "clock", "decoration murale", "wall decor", "tableau", "sticker mural"] },
+  { cat: "Lampes, Veilleuses & Éclairage Ambiance", keys: ["veilleuse", "night light", "lampe", "lamp", "ruban led", "led strip", "eclairage"] },
+  { cat: "Aspirateurs & Nettoyage Maison", keys: ["aspirateur", "vacuum", "balai", "serpillere", "mop", "nettoyage"] },
+  { cat: "Salle de Bain & Robinetterie", keys: ["salle de bain", "robinet", "douche", "shower", "porte savon", "bathroom"] },
+
+  { cat: "Panneaux, Onduleurs & Kits Solaires", keys: ["solaire", "solar", "panneau solaire", "onduleur", "inverter", "mppt", "batterie solaire"] },
+  { cat: "Projecteurs, Lampadaires & Ampoules LED", keys: ["projecteur led", "lampadaire", "ampoule", "bulb", "floodlight", "street light"] },
+  { cat: "Perceuses & Outils Électriques", keys: ["perceuse", "drill", "visseuse", "meuleuse", "outil electrique", "power tool", "scie"] },
+  { cat: "Coffrets à Outils & Quincaillerie", keys: ["coffret outils", "tournevis", "cle", "pince", "quincaillerie", "tool kit", "metre"] },
+  { cat: "Serrures Connectées & Alarmes", keys: ["serrure", "smart lock", "alarme", "alarm", "cadenas", "capteur"] },
+
+  { cat: "Football, Basketball & Sports Collectifs", keys: ["football", "soccer", "basketball", "ballon", "protege tibia"] },
+  { cat: "Fitness, Musculation & Yoga", keys: ["fitness", "yoga", "musculation", "halteres", "resistance band", "corde a sauter", "tapis yoga"] },
+  { cat: "Vélos & Accessoires Cyclisme", keys: ["velo", "bicycle", "bike", "cyclisme", "pompe velo", "lumiere velo"] },
+  { cat: "Camping, Tentes & Randonnée", keys: ["camping", "tente", "tent", "randonnee", "hiking", "glaciere", "lampe frontale"] },
+  { cat: "Pêche & Chasse", keys: ["peche", "fishing", "leurre", "canne a peche", "chasse"] },
+  { cat: "Instruments de Musique & Studio", keys: ["guitare", "microphone studio", "musique", "music", "piano", "clavier musical"] },
+
+  { cat: "Jardinage, Arrosage & Agriculture", keys: ["jardinage", "garden", "arrosage", "irrigation", "pulverisateur", "plante", "agriculture"] },
+  { cat: "Accessoires Chiens, Chats & Animaux", keys: ["chien", "chat", "dog", "cat", "pet", "laisse", "harnais", "jouet chat", "jouet chien"] },
+  { cat: "Toilettage & Gamelles Animaux", keys: ["gamelle", "pet bowl", "toilettage", "grooming", "litiere"] },
+  { cat: "Fournitures Scolaires & Bureau", keys: ["bureau", "desk", "stylo", "cahier", "fourniture", "papeterie", "organiseur bureau"] },
+  { cat: "Équipements Commerce & Emballage", keys: ["emballage", "packaging", "scelleuse", "balance", "etiquette", "commerce", "boutique"] },
+  { cat: "Impression à la Demande (POD) & Cadeaux", keys: ["cadeau", "gift", "porte cle", "mug", "personnalise", "sublimation"] }
+];
+
+function collectImageHints(item = {}) {
+  const urls = [];
+  const directFields = [item.image, item.bigImage, item.productImage, item.img, item.url];
+  for (const u of directFields) {
+    if (typeof u === "string" && u.trim()) urls.push(u);
+  }
+  const rawVars = item.variantes || item.variants;
+  if (Array.isArray(rawVars)) {
+    for (const v of rawVars) {
+      if (typeof v === "string") urls.push(v);
+      else if (v && typeof v === "object") {
+        urls.push(v.image || v.imageUrl || v.photo || v.img || v.url || v.variantName || v.name || "");
+      }
+    }
+  } else if (rawVars && typeof rawVars === "object") {
+    for (const v of Object.values(rawVars)) {
+      if (typeof v === "string") urls.push(v);
+      else if (v && typeof v === "object") {
+        urls.push(v.image || v.imageUrl || v.photo || v.img || v.url || v.variantName || v.name || "");
+      }
+    }
+  }
+  return urls.join(" ");
+}
+
+export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
+  const rawCategory = String(
+    item.categoryName ||
+    item.category ||
+    item.categorie ||
+    item.productCategory ||
+    ""
+  ).trim();
+
+  if (rawCategory) {
+    const exactMatch = DEFAULT_CATEGORIES.find(
+      (c) => normalizeText(c) === normalizeText(rawCategory)
+    );
+    if (exactMatch) return exactMatch;
+
+    const normRaw = normalizeText(rawCategory);
+    for (const rule of KEYWORD_RULES) {
+      if (rule.keys.some((k) => normRaw.includes(normalizeText(k)))) {
+        return rule.cat;
+      }
+    }
+  }
+
+  const imageHints = collectImageHints(item);
+  const textBlob = normalizeText([
+    item.name,
+    item.productName,
+    item.productNameEn,
+    item.title,
+    item.description,
+    item.desc,
+    item.categoryName,
+    item.category,
+    item.categorie,
+    imageHints
+  ].filter(Boolean).join(" "));
+
+  if (textBlob) {
+    let bestCat = null;
+    let bestScore = 0;
+
+    for (const rule of KEYWORD_RULES) {
+      let score = 0;
+      for (const key of rule.keys) {
+        const nk = normalizeText(key);
+        if (!nk) continue;
+        if (textBlob.includes(nk)) {
+          score += nk.includes(" ") ? 3 : 1;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestCat = rule.cat;
+      }
+    }
+
+    if (bestCat && bestScore > 0) {
+      return bestCat;
+    }
+  }
+
+  if (fallbackCategory && String(fallbackCategory).trim() && String(fallbackCategory).trim() !== "Général") {
+    const cleanFb = String(fallbackCategory).trim();
+    const fbExact = DEFAULT_CATEGORIES.find(
+      (c) => normalizeText(c) === normalizeText(cleanFb)
+    );
+    if (fbExact) return fbExact;
+    return cleanFb;
+  }
+
+  return "Équipements Commerce & Emballage";
+}
 
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
@@ -37,7 +314,8 @@ const CONFIG = {
 };
 
 let variantsArray = [];
-let productCategoryValue = "Général";
+let productCategoryValue = "Équipements Commerce & Emballage";
+let manualCategoryOverride = null;
 
 function cleanImageUrl(url) {
     if (!url) return "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png";
@@ -57,7 +335,7 @@ function parseDescription(rawDesc) {
     return text.trim() ? text.trim() : rawDesc;
 }
 
-class DakproCJPublisher {
+export class DakproCJPublisher {
     constructor(product, containerId = "module-container") {
         // Supporte soit un seul produit, soit une liste/file d'attente de produits
         let queue = [];
@@ -83,7 +361,7 @@ class DakproCJPublisher {
         this.queuePageSize = 50; // Fenêtrage haute performance même pour des milliers d'articles
 
         this.product = this.queue[0] || {};
-        this.product.image = cleanImageUrl(this.product.image);
+        this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
 
         this.containerId = containerId;
         this.container = document.getElementById(containerId);
@@ -91,10 +369,30 @@ class DakproCJPublisher {
         this.auth = getAuth();
         this.variants = [];
 
-        productCategoryValue = this.product.categoryName || this.product.category || "Général";
+        manualCategoryOverride = null;
+        productCategoryValue = detectCategoryIntelligently(this.product, "");
 
         this.render();
         this.fetchDetailsAndVariants();
+    }
+
+    syncCategoryUI(catName, icon = "📁") {
+        productCategoryValue = catName;
+        window.productCategoryValue = catName;
+        const selectedIcon = document.getElementById("dpeSelectedIcon");
+        const selectedText = document.getElementById("dpeSelectedText");
+        if (selectedIcon) selectedIcon.textContent = icon;
+        if (selectedText) selectedText.textContent = catName;
+    }
+
+    resolveItemCategory(item = {}, explicitCategory = "") {
+        if (explicitCategory && String(explicitCategory).trim() && String(explicitCategory).trim() !== "Général") {
+            return String(explicitCategory).trim();
+        }
+        if (manualCategoryOverride && String(manualCategoryOverride).trim()) {
+            return String(manualCategoryOverride).trim();
+        }
+        return detectCategoryIntelligently(item, "");
     }
 
     render() {
@@ -164,7 +462,10 @@ class DakproCJPublisher {
             .status-box { margin-bottom: 15px; padding: 10px; border-radius: 8px; font-size: 11px; font-weight: 700; background: #050505; border: 1px solid #282836; color: #ffcc00; text-align: center; }
 
             /* Styles du sélecteur exhaustif intégré */
-            .dpe-select-container { position: relative; width: 100%; max-width: 100%; margin: 0 0 15px 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; user-select: none; }
+            .dpe-cat-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+            .dpe-copy-cat-btn { background: #16161c; color: #ffcc00; border: 1px solid #d4af37; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700; }
+            .dpe-reset-cat-btn { background: #16161c; color: #22c55e; border: 1px solid #22c55e; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700; }
+            .dpe-select-container { position: relative; width: 100%; max-width: 100%; margin: 0 0 8px 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; user-select: none; }
             .dpe-select-trigger { background-color: #0a0a0a; border: 1.5px solid #d4af37; border-radius: 10px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; color: #ffffff; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.75); }
             .dpe-select-trigger:hover { background-color: #14120c; }
             .dpe-trigger-left { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 700; }
@@ -201,12 +502,15 @@ class DakproCJPublisher {
                     <div class="pub-card-title">📝 Informations de l'Article CJ</div>
 
                     <div class="form-group">
-                        <label><i class="fa-solid fa-list"></i> Catégorie de l'Article</label>
-                        <!-- Sélecteur Exhaustif Intégré -->
+                        <label><i class="fa-solid fa-list"></i> Catégorie de l'Article (Auto-détectée, modifiable ou saisie libre)</label>
+                        <div class="dpe-cat-toolbar">
+                            <button type="button" class="dpe-copy-cat-btn" id="dpeCopyCategoryBtn">📋 Copier catégorie</button>
+                            <button type="button" class="dpe-reset-cat-btn" id="dpeAutoDetectCatBtn">✨ Auto-détecter</button>
+                        </div>
                         <div class="dpe-select-container" id="dpeCjSelectorBox">
                             <div class="dpe-select-trigger" id="dpeSelectTrigger">
                                 <div class="dpe-trigger-left">
-                                    <span class="dpe-trigger-icon" id="dpeSelectedIcon">🌐</span>
+                                    <span class="dpe-trigger-icon" id="dpeSelectedIcon">📁</span>
                                     <span id="dpeSelectedText">${productCategoryValue}</span>
                                 </div>
                                 <span class="dpe-trigger-arrow">▼</span>
@@ -221,6 +525,10 @@ class DakproCJPublisher {
                                 </div>
                             </div>
                         </div>
+                        <input type="text" id="adminCategorieInput" list="dakproCategoriesList" value="${productCategoryValue}" placeholder="Ou écrivez directement la catégorie de votre choix...">
+                        <datalist id="dakproCategoriesList">
+                            ${DEFAULT_CATEGORIES.map(cat => `<option value="${cat.replace(/"/g, "&quot;")}"></option>`).join("")}
+                        </datalist>
                     </div>
 
                     <div class="form-group">
@@ -230,7 +538,7 @@ class DakproCJPublisher {
 
                     <div class="form-group">
                         <label><i class="fa-solid fa-heading"></i> Nom de l'Article</label>
-                        <input type="text" id="adminProductName" value="${this.product.name || ''}">
+                        <input type="text" id="adminProductName" value="${this.product.name || this.product.productNameEn || ''}">
                     </div>
 
                     <div class="price-grid">
@@ -346,11 +654,12 @@ class DakproCJPublisher {
             const imgSrc = cleanImageUrl(item.image || item.bigImage || item.productImage);
             const priceUsd = Number(item.price || item.sellPrice || 0);
             const isActive = realIndex === this.activeIndex;
+            const itemCat = detectCategoryIntelligently(item, "");
             return `
                 <div class="bulk-item-card ${isActive ? "active" : ""}" data-qidx="${realIndex}">
                     <img src="${imgSrc}" alt="${item.name || 'Article'}" loading="lazy" referrerpolicy="no-referrer">
                     <div class="bulk-item-name">${item.name || item.productNameEn || 'Article CJ'}</div>
-                    <div class="bulk-item-meta">${priceUsd ? "$" + priceUsd.toFixed(2) : "FCFA"}</div>
+                    <div class="bulk-item-meta">${priceUsd ? "$" + priceUsd.toFixed(2) : "FCFA"} • ${itemCat}</div>
                 </div>
             `;
         }).join("");
@@ -372,17 +681,20 @@ class DakproCJPublisher {
         this.activeIndex = index;
         this.product = { ...this.queue[index] };
         this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
-        productCategoryValue = this.product.categoryName || this.product.category || productCategoryValue || "Général";
+
+        const detectedCat = manualCategoryOverride || detectCategoryIntelligently(this.product, "");
+        productCategoryValue = detectedCat;
 
         const nameEl = document.getElementById("adminProductName");
         const descEl = document.getElementById("adminProductDescription");
         const prevImg = document.getElementById("imagePreviewImg");
-        const catText = document.getElementById("dpeSelectedText");
+        const catInput = document.getElementById("adminCategorieInput");
 
         if (nameEl) nameEl.value = this.product.name || this.product.productNameEn || "";
         if (descEl) descEl.value = parseDescription(this.product.description || this.product.desc || "");
         if (prevImg) prevImg.src = this.product.image;
-        if (catText) catText.textContent = productCategoryValue;
+        if (catInput) catInput.value = detectedCat;
+        this.syncCategoryUI(detectedCat, "📁");
 
         variantsArray = [];
         this.renderVariantCards();
@@ -397,52 +709,102 @@ class DakproCJPublisher {
             { group: "👗 MODE & HABILLEMENT", icon: "👗", label: "Habits Femme", query: "Women Clothing" },
             { group: "👗 MODE & HABILLEMENT", icon: "💃", label: "Robes & Jupes", query: "Women Dress Skirt" },
             { group: "👗 MODE & HABILLEMENT", icon: "👚", label: "Hauts & Blouses", query: "Women Blouse Crop Top" },
-            { group: "👗 MODE & HABILLEMENT", icon: "👖", label: "Jeans & Pantalons", query: "Women Jeans Pants" },
+            { group: "👗 MODE & HABILLEMENT", icon: "👖", label: "Jeans & Pantalons Femme", query: "Women Jeans Pants" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🧥", label: "Manteaux & Vestes Femme", query: "Women Coat Jacket Blazer" },
             { group: "👗 MODE & HABILLEMENT", icon: "👙", label: "Lingerie & Shapewear", query: "Women Lingerie Shapewear" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🏖️", label: "Maillots de Bain & Plage", query: "Swimsuit Bikini Beachwear" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🧶", label: "Pulls, Cardigans & Sweats Femme", query: "Women Sweater Cardigan Hoodie" },
+            { group: "👗 MODE & HABILLEMENT", icon: "✨", label: "Combinaisons & Ensembles Femme", query: "Women Jumpsuit Co-ord Set" },
             { group: "👗 MODE & HABILLEMENT", icon: "👔", label: "Habits Homme", query: "Men Clothing" },
             { group: "👗 MODE & HABILLEMENT", icon: "👕", label: "T-Shirts & Polos", query: "Men T-Shirt Polo" },
             { group: "👗 MODE & HABILLEMENT", icon: "🧥", label: "Chemises & Costumes", query: "Men Shirt Suit Blazer" },
             { group: "👗 MODE & HABILLEMENT", icon: "🩳", label: "Pantalons & Survêtements", query: "Men Pants Tracksuit" },
-            { group: "👗 MODE & HABILLEMENT", icon: "🧸", label: "Habits Enfants & Bébé", query: "Kids Baby Clothing" },
-            { group: "👗 MODE & HABILLEMENT", icon: "👟", label: "Chaussures & Baskets", query: "Men Women Shoes Sneakers" },
-            { group: "👗 MODE & HABILLEMENT", icon: "🥿", label: "Mocassins & Talons", query: "Loafers High Heels" },
-            { group: "👗 MODE & HABILLEMENT", icon: "👜", label: "Sacs à Main & Valises", query: "Handbag Backpack Luggage" },
-            { group: "👗 MODE & HABILLEMENT", icon: "⌚", label: "Montres & Bijoux", query: "Watch Jewelry Sunglasses" },
-            { group: "👗 MODE & HABILLEMENT", icon: "💇‍♀️", label: "Perruques & Extensions", query: "Human Hair Wig Extensions" },
-            { group: "👗 MODE & HABILLEMENT", icon: "💄", label: "Maquillage & Cosmétiques", query: "Makeup Cosmetics Beauty" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🧥", label: "Blousons & Vestes Homme", query: "Men Jacket Coat Hoodie" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🩲", label: "Sous-Vêtements & Chaussettes", query: "Boxers Socks Underwear" },
+            { group: "👗 MODE & HABILLEMENT", icon: "🧢", label: "Casquettes, Chapeaux & Ceintures", query: "Caps Hats Belts" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "👟", label: "Baskets & Sneakers Homme/Femme", query: "Men Women Shoes Sneakers" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "👠", label: "Talons, Sandales & Escarpins", query: "High Heels Sandals Pumps" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "🥿", label: "Mocassins & Chaussures Ville", query: "Loafers Dress Shoes" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "🥾", label: "Bottes & Chaussures Sécurité", query: "Boots Safety Shoes" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "🩴", label: "Claquettes & Pantoufles", query: "Slippers Slides Sandals" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "👜", label: "Sacs à Main & Pochettes", query: "Handbag Clutch Tote Bag" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "🎒", label: "Sacs à Dos & Cartables", query: "Backpack School Bag" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "🧳", label: "Valises & Sacs de Voyage", query: "Luggage Travel Bag" },
+            { group: "👟 CHAUSSURES, SACS & ACCESSOIRES", icon: "👛", label: "Portefeuilles & Porte-Cartes", query: "Wallet Card Holder" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "⌚", label: "Montres Homme & Femme", query: "Watch Quartz Chronograph" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "⌚", label: "Montres Connectées (Smartwatch)", query: "Smartwatch Fitness Tracker" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💍", label: "Bagues, Colliers & Bracelets", query: "Ring Necklace Bracelet" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💎", label: "Boucles d'Oreilles & Parures", query: "Earrings Jewelry Set" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "🕶️", label: "Lunettes de Soleil & Vue", query: "Sunglasses Glasses" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💇‍♀️", label: "Perruques & Mèches Naturelles", query: "Human Hair Wig Extensions" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💄", label: "Maquillage & Rouge à Lèvres", query: "Makeup Lipstick Gloss" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "🧴", label: "Soins Visage & Corps", query: "Skincare Serum Cream" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💅", label: "Onglerie & Faux Ongles", query: "Fake Nails Nail Polish" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "🌸", label: "Parfums & Déodorants", query: "Perfume Fragrance Deodorant" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "✂️", label: "Tondeuses, Sèche-Cheveux & Lisseurs", query: "Trimmer Hair Dryer Straightener" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💆", label: "Santé, Massage & Bien-être", query: "Massager Health Posture" },
+            { group: "⌚ MONTRES, BIJOUX & BEAUTÉ", icon: "💊", label: "Compléments & Soins Bien-être", query: "Wellness Supplements" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "⚡", label: "Motos Électriques", query: "Electric Motorcycle" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🛵", label: "Scooters & Trottinettes", query: "Electric Scooter Adult" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🔋", label: "Batteries & Chargeurs Moto", query: "Electric Motorcycle Battery Charger" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🏍️", label: "Motos à Carburant", query: "Gasoline Motorcycle" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🏁", label: "Motos Cross & Quads", query: "Dirt Bike ATV Quad" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🪖", label: "Casques & Équipements Moto", query: "Motorcycle Helmet Gloves" },
-            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🚗", label: "Voitures & Accessoires", query: "Car Accessories Auto Parts" },
-            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🔧", label: "Pièces Détachées Auto", query: "Car Replacement Auto Parts" },
+            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🚗", label: "Accessoires Intérieur/Extérieur Auto", query: "Car Accessories" },
+            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🔧", label: "Pièces Détachées Auto & Moto", query: "Auto Parts Car Moto Parts" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "💨", label: "Échappement & Silencieux", query: "Exhaust Pipe Muffler" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🛑", label: "Freins & Amortisseurs", query: "Brake Pads Shock Absorber" },
             { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "⚙️", label: "Moteur, Carburateur & Bougie", query: "Carburetor Spark Plug Engine" },
-            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "📻", label: "Autoradio, GPS & Caméra Recul", query: "Car Android Radio GPS Camera" },
-            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🛞", label: "Pneus & Jantes", query: "Car Scooter Tires Wheels" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📱", label: "Smartphones & Accessoires", query: "Smartphone Case Accessories" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🔌", label: "Chargeurs Rapides & PowerBank", query: "Fast Charger USB Cable Power Bank" },
+            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "📻", label: "Autoradio Android, GPS & Caméra", query: "Car Android Radio GPS Camera" },
+            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🛞", label: "Pneus, Jantes & Compresseurs", query: "Tires Rims Air Compressor" },
+            { group: "🏍️ MOTOS, VOITURES & PIÈCES", icon: "🧽", label: "Nettoyage & Entretien Auto", query: "Car Wash Vacuum Polish" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📱", label: "Smartphones & Téléphones", query: "Smartphone Phone" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🛡️", label: "Coques, Films & Supports Téléphone", query: "Phone Case Screen Protector Holder" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🔌", label: "Chargeurs Rapides, Câbles & PowerBank", query: "Fast Charger Cable Power Bank" },
             { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🎧", label: "Écouteurs & Casques Bluetooth", query: "Wireless Bluetooth Earbuds Headphones" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "💻", label: "Ordinateurs & Tablettes", query: "Laptop Tablet Computer" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🖱️", label: "Souris, Claviers & Hubs", query: "Wireless Mouse Keyboard USB Hub" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📡", label: "Routeurs WiFi & Réseau", query: "4G WiFi Router Extender" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📹", label: "Caméras Surveillance & Sécurité", query: "WiFi Solar Security Camera" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🎮", label: "Consoles & Jeux Vidéo", query: "Video Game Console Controller" },
-            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🚁", label: "Drones & Caméras Action", query: "RC Drone Action Camera" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "☀️", label: "Panneaux & Kits Solaires", query: "Solar Panel Power System" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "💡", label: "Projecteurs & Lampes LED", query: "Solar LED Flood Light" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🏠", label: "Maison & Électroménager", query: "Home Kitchen Appliances Air Fryer" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🛋️", label: "Meubles & Décoration", query: "Home Furniture Decor" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🛏️", label: "Literie & Rideaux", query: "Bedding Duvet Curtains" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "⚽", label: "Sport, Fitness & Musculation", query: "Sports Fitness Gym" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🏕️", label: "Camping & Randonnée", query: "Camping Outdoor Tent" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🎣", label: "Chasse & Pêche", query: "Fishing Rod Tackle" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🧸", label: "Jouets & Poussettes Bébé", query: "Kids Toys Baby Stroller" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🛠️", label: "Outils Électriques & BTP", query: "Power Tools Hardware Drill" },
-            { group: "🏠 MAISON, SOLAIRE & OUTILLAGE", icon: "🌱", label: "Jardinage & Animaux", query: "Garden Supplies Pet Dog Cat" }
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🔊", label: "Enceintes Bluetooth & Audio", query: "Bluetooth Speaker Audio" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "💻", label: "Ordinateurs Portables & Tablettes", query: "Laptop Tablet Computer" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🖱️", label: "Souris, Claviers, SSD & Hubs", query: "Mouse Keyboard SSD USB Hub" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📡", label: "Routeurs WiFi 4G/5G & Réseau", query: "4G 5G WiFi Router Modem" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📹", label: "Caméras Surveillance & Sécurité", query: "Security Camera CCTV" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📽️", label: "TV Box Android & Projecteurs", query: "Projector TV Box" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "🎮", label: "Consoles & Manettes Jeux Vidéo", query: "Game Console Controller" },
+            { group: "📱 HIGH-TECH & INFORMATIQUE", icon: "📷", label: "Appareils Photo, Trépieds & Ring Light", query: "Camera Tripod Ring Light" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🍳", label: "Ustensiles de Cuisine & Marmites", query: "Cookware Pot Pan Kitchen" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🍟", label: "Petit Électroménager (Blender, Air Fryer)", query: "Air Fryer Blender Mixer" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "☕", label: "Cafetières, Bouilloires & Mixeurs", query: "Coffee Maker Kettle Frother" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🫙", label: "Rangement, Organisation & Bocaux", query: "Storage Organizer Jar" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🛋️", label: "Meubles & Rangement Maison", query: "Furniture Table Chair Cabinet" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🛏️", label: "Draps, Couettes & Rideaux", query: "Bedding Duvet Curtains" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🕰️", label: "Décoration Murale & Horloges", query: "Wall Decor Clock" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "💡", label: "Lampes, Veilleuses & Éclairage Ambiance", query: "Night Light Lamp LED Strip" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🧹", label: "Aspirateurs & Nettoyage Maison", query: "Vacuum Cleaner Mop" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🚿", label: "Salle de Bain & Robinetterie", query: "Bathroom Faucet Shower" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "☀️", label: "Panneaux, Onduleurs & Kits Solaires", query: "Solar Panel Inverter Solar Kit" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🔦", label: "Projecteurs, Lampadaires & Ampoules LED", query: "LED Floodlight Street Light Bulb" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🛠️", label: "Perceuses & Outils Électriques", query: "Drill Power Tool Saw" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🧰", label: "Coffrets à Outils & Quincaillerie", query: "Tool Kit Screwdriver Pliers" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🔐", label: "Serrures Connectées & Alarmes", query: "Smart Lock Alarm Sensor" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "⚽", label: "Football, Basketball & Sports Collectifs", query: "Soccer Basketball Ball" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🏋️", label: "Fitness, Musculation & Yoga", query: "Fitness Yoga Gym" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🚴", label: "Vélos & Accessoires Cyclisme", query: "Bicycle Bike Cycling" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "⛺", label: "Camping, Tentes & Randonnée", query: "Camping Tent Hiking" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🎣", label: "Pêche & Chasse", query: "Fishing Rod Lure" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🎸", label: "Instruments de Musique & Studio", query: "Guitar Studio Microphone Music" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🌱", label: "Jardinage, Arrosage & Agriculture", query: "Garden Irrigation Plant Agriculture" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🐾", label: "Accessoires Chiens, Chats & Animaux", query: "Dog Cat Pet Leash Harness" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🥣", label: "Toilettage & Gamelles Animaux", query: "Pet Bowl Grooming Litter" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🍼", label: "Puériculture & Biberons", query: "Baby Bottle Feeding" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "👶", label: "Vêtements Bébé & Enfant", query: "Baby Kids Clothes Romper" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🪮", label: "Chaussures & Chaussons Bébé", query: "Baby Shoes Booties" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🛒", label: "Poussettes, Porte-Bébés & Lits", query: "Baby Stroller Carrier Crib" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🧸", label: "Jouets Éducatifs & Peluches", query: "Plush Educational Toy" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🚁", label: "Voitures Télécommandées & Drones", query: "RC Car Drone Quadcopter" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🦸", label: "Dessins Animés & Figurines", query: "Anime Action Figure Doll" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🧩", label: "Jeux de Société & Loisirs Créatifs", query: "Board Game Puzzle Montessori" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "📚", label: "Fournitures Scolaires & Bureau", query: "Office Desk Stationery" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "📦", label: "Équipements Commerce & Emballage", query: "Packaging Commerce Sealer" },
+            { group: "🏠 MAISON, SOLAIRE, SPORT & BÉBÉ", icon: "🎁", label: "Impression à la Demande (POD) & Cadeaux", query: "Gift Mug Keychain Custom" }
         ];
 
         const box = document.getElementById("dpeCjSelectorBox");
@@ -450,8 +812,9 @@ class DakproCJPublisher {
         const searchInput = document.getElementById("dpeDropdownSearch");
         const submitBtn = document.getElementById("dpeCustomSubmitBtn");
         const gridContainer = document.getElementById("dpeGridContainer");
-        const selectedIcon = document.getElementById("dpeSelectedIcon");
-        const selectedText = document.getElementById("dpeSelectedText");
+        const catInput = document.getElementById("adminCategorieInput");
+        const copyBtn = document.getElementById("dpeCopyCategoryBtn");
+        const autoDetectBtn = document.getElementById("dpeAutoDetectCatBtn");
 
         if (!box || !trigger) return;
 
@@ -468,6 +831,64 @@ class DakproCJPublisher {
                 box.classList.remove("open");
             }
         });
+
+        const selectCategory = (icon, label, isManual = true) => {
+            const cleanLabel = String(label || "").trim();
+            if (!cleanLabel) return;
+            manualCategoryOverride = isManual ? cleanLabel : null;
+            if (catInput) catInput.value = cleanLabel;
+            this.syncCategoryUI(cleanLabel, icon);
+            box.classList.remove("open");
+        };
+
+        if (catInput) {
+            catInput.addEventListener("input", (e) => {
+                const typed = String(e.target.value || "").trim();
+                manualCategoryOverride = typed || null;
+                if (typed) {
+                    this.syncCategoryUI(typed, "✍️");
+                }
+            });
+        }
+
+        if (copyBtn) {
+            copyBtn.addEventListener("click", async () => {
+                const currentCat = (catInput && catInput.value.trim()) || productCategoryValue || "";
+                if (!currentCat) return;
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(currentCat);
+                    } else {
+                        const ta = document.createElement("textarea");
+                        ta.value = currentCat;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        ta.remove();
+                    }
+                    const oldText = copyBtn.textContent;
+                    copyBtn.textContent = "✅ Copié !";
+                    setTimeout(() => { copyBtn.textContent = oldText; }, 1400);
+                } catch (_) {}
+            });
+        }
+
+        if (autoDetectBtn) {
+            autoDetectBtn.addEventListener("click", () => {
+                manualCategoryOverride = null;
+                const currentName = document.getElementById("adminProductName")?.value || "";
+                const currentDesc = document.getElementById("adminProductDescription")?.value || "";
+                const currentImg = document.getElementById("imagePreviewImg")?.src || "";
+                const detected = detectCategoryIntelligently({
+                    ...this.product,
+                    name: currentName || this.product.name,
+                    description: currentDesc || this.product.description,
+                    image: currentImg || this.product.image
+                }, "");
+                if (catInput) catInput.value = detected;
+                this.syncCategoryUI(detected, "✨");
+            });
+        }
 
         const renderGrid = (filter = "") => {
             const term = filter.toLowerCase().trim();
@@ -487,10 +908,10 @@ class DakproCJPublisher {
                 customCard.style.backgroundColor = "#1c170b";
                 customCard.style.borderColor = "#d4af37";
                 customCard.innerHTML = `
-                    <span class="dpe-opt-icon">🔍</span>
-                    <span class="dpe-opt-text" style="color:#d4af37; font-weight:bold;">Saisir : "${filter}"</span>
+                    <span class="dpe-opt-icon">✍️</span>
+                    <span class="dpe-opt-text" style="color:#d4af37; font-weight:bold;">Utiliser la catégorie : "${filter}"</span>
                 `;
-                customCard.onclick = () => selectCategory("🔍", filter, filter);
+                customCard.onclick = () => selectCategory("✍️", filter, true);
                 gridContainer.appendChild(customCard);
             }
 
@@ -510,16 +931,9 @@ class DakproCJPublisher {
                     <span class="dpe-opt-icon">${item.icon}</span>
                     <span class="dpe-opt-text">${item.label}</span>
                 `;
-                card.onclick = () => selectCategory(item.icon, item.label, item.label);
+                card.onclick = () => selectCategory(item.icon, item.label, true);
                 gridContainer.appendChild(card);
             });
-        };
-
-        const selectCategory = (icon, label, apiQuery) => {
-            productCategoryValue = label;
-            if (selectedIcon) selectedIcon.textContent = icon;
-            if (selectedText) selectedText.textContent = label;
-            box.classList.remove("open");
         };
 
         if (searchInput) {
@@ -527,7 +941,7 @@ class DakproCJPublisher {
             searchInput.addEventListener("keypress", (e) => {
                 if (e.key === "Enter") {
                     const val = searchInput.value.trim();
-                    if (val) selectCategory("🔍", val, val);
+                    if (val) selectCategory("✍️", val, true);
                 }
             });
         }
@@ -535,7 +949,7 @@ class DakproCJPublisher {
         if (submitBtn) {
             submitBtn.addEventListener("click", () => {
                 const val = searchInput ? searchInput.value.trim() : "";
-                if (val) selectCategory("🔍", val, val);
+                if (val) selectCategory("✍️", val, true);
             });
         }
 
@@ -543,7 +957,7 @@ class DakproCJPublisher {
     }
 
     updateCalculations() {
-        const rawUSD = Number(this.product.price || 0);
+        const rawUSD = Number(this.product.price || this.product.sellPrice || 0);
         const rate = CONFIG.exchangeRate;
         const baseCostFCFA = Math.round(rawUSD * rate);
 
@@ -572,7 +986,7 @@ class DakproCJPublisher {
 
         if (variantsArray && variantsArray.length > 0) {
             variantsArray = variantsArray.map(v => {
-                const vBaseUSD = Number(v.baseUsd || this.product.price || 0);
+                const vBaseUSD = Number(v.baseUsd || this.product.price || this.product.sellPrice || 0);
                 const vBaseFCFA = Math.round(vBaseUSD * rate);
                 const vMargin = Math.round(vBaseFCFA * (totalMarginPercent / 100));
                 return {
@@ -640,7 +1054,7 @@ class DakproCJPublisher {
 
             return rawVar.map((v, i) => {
                 const vImg = cleanImageUrl(v.variantImage || v.image || fallbackImg);
-                const vBaseUSD = Number(v.variantPrice || v.price || item.price || 0);
+                const vBaseUSD = Number(v.variantPrice || v.price || item.price || item.sellPrice || 0);
                 const vBaseFCFA = Math.round(vBaseUSD * rate);
                 const vMargin = Math.round(vBaseFCFA * (totalMarginPercent / 100));
                 return {
@@ -663,12 +1077,6 @@ class DakproCJPublisher {
             const res = await fetch(`${CONFIG.API}?action=variants&pid=${this.product.pid}`);
             const json = await res.json();
             const dataObj = json?.data || json || {};
-            
-            if (dataObj.categoryName || dataObj.category) {
-                productCategoryValue = dataObj.categoryName || dataObj.category;
-            } else if (this.product.categoryName || this.product.category) {
-                productCategoryValue = this.product.categoryName || this.product.category;
-            }
 
             const remoteDesc = dataObj.description || dataObj.desc || dataObj.bodyHtml || json.description || json.desc || "";
             if (remoteDesc) {
@@ -683,6 +1091,17 @@ class DakproCJPublisher {
 
             variantsArray = await this.fetchVariantsForItem(this.product, affPct, platPct);
             this.renderVariantCards();
+
+            if (!manualCategoryOverride) {
+                const detectedCat = detectCategoryIntelligently({
+                    ...this.product,
+                    categoryName: dataObj.categoryName || dataObj.category || this.product.categoryName || this.product.category,
+                    variantes: variantsArray
+                }, "");
+                const catInput = document.getElementById("adminCategorieInput");
+                if (catInput) catInput.value = detectedCat;
+                this.syncCategoryUI(detectedCat, "✨");
+            }
         } catch (e) {
             console.warn("Variantes CJ partielles :", e);
         }
@@ -805,6 +1224,7 @@ class DakproCJPublisher {
         const basePriceEl = document.getElementById("adminBasePrice");
         const promoEl = document.getElementById("adminProductPromoPrice");
         const descEl = document.getElementById("adminProductDescription");
+        const catInput = document.getElementById("adminCategorieInput");
         const flashEl = document.getElementById("isFlashCheck");
         const recoEl = document.getElementById("isRecommandeCheck");
         const statusBox = document.getElementById("adminPublicationStatus");
@@ -837,7 +1257,13 @@ class DakproCJPublisher {
             const vendeurUid = currentUser?.uid || "admin_dakpro_id";
             const promoValue = promoEl && promoEl.value ? parseFloat(promoEl.value) : null;
             const descValue = descEl ? descEl.value.trim() : "";
-            const catValue = productCategoryValue || "Général";
+            const typedCat = catInput ? catInput.value.trim() : "";
+            const catValue = typedCat || manualCategoryOverride || productCategoryValue || detectCategoryIntelligently({
+                ...this.product,
+                name: nom,
+                description: descValue,
+                variantes: variantsArray
+            }, "");
 
             const { prodId, payload } = this.buildPayloadForItem(this.product, {
                 nom,
@@ -860,7 +1286,7 @@ class DakproCJPublisher {
             await set(ref(this.db, `produits/${prodId}`), payload);
 
             if (statusBox) statusBox.textContent = "✅ PRODUIT CJ PUBLIÉ AVEC SUCCÈS !";
-            alert(`🚀 PRODUIT CJ & VARIANTES PUBLIÉS AVEC SUCCÈS !\n\n🔗 Lien :\n${payload.lienAffiliation}`);
+            alert(`🚀 PRODUIT CJ & VARIANTES PUBLIÉS AVEC SUCCÈS !\n\n📁 Catégorie : ${payload.categorie}\n🔗 Lien :\n${payload.lienAffiliation}`);
             returnToCatalog();
         } catch (err) {
             console.error(err);
@@ -878,6 +1304,7 @@ class DakproCJPublisher {
         const vendeurEl = document.getElementById("adminVendeurNom");
         const flashEl = document.getElementById("isFlashCheck");
         const recoEl = document.getElementById("isRecommandeCheck");
+        const catInput = document.getElementById("adminCategorieInput");
         const statusBox = document.getElementById("adminPublicationStatus");
         const publishBtn = document.getElementById("adminAddProduct");
         const publishAllBtn = document.getElementById("adminPublishAllProducts");
@@ -888,7 +1315,7 @@ class DakproCJPublisher {
         const margeAppliquee = affPct + platPct;
         const isFlash = flashEl ? flashEl.checked : false;
         const isRecommande = recoEl ? recoEl.checked : false;
-        const catValue = productCategoryValue || "Général";
+        const sharedCatOverride = manualCategoryOverride || (catInput ? catInput.value.trim() : "");
 
         if (publishBtn) publishBtn.disabled = true;
         if (publishAllBtn) {
@@ -922,6 +1349,10 @@ class DakproCJPublisher {
                     itemVariants = await this.fetchVariantsForItem(item, affPct, platPct);
                 }
 
+                const smartCategory = (i === this.activeIndex && sharedCatOverride)
+                    ? sharedCatOverride
+                    : detectCategoryIntelligently({ ...item, variantes: itemVariants, image: itemImage }, "");
+
                 const { prodId, payload } = this.buildPayloadForItem(item, {
                     nom: itemName,
                     vendeurNom,
@@ -931,7 +1362,7 @@ class DakproCJPublisher {
                     description: itemDesc,
                     variantes: itemVariants,
                     image: itemImage,
-                    categorie: item.categoryName || item.category || catValue,
+                    categorie: smartCategory,
                     affPct,
                     platPct,
                     isFlash,
@@ -947,7 +1378,7 @@ class DakproCJPublisher {
                     publishAllBtn.textContent = `⚡ PUBLICATION EN COURS (${publishedCount} / ${list.length})...`;
                 }
                 if (statusBox) {
-                    statusBox.textContent = `Publication globale : ${publishedCount} / ${list.length} produit(s) publié(s)...`;
+                    statusBox.textContent = `Publication globale : ${publishedCount} / ${list.length} produit(s) publié(s) (${smartCategory})...`;
                 }
             }
 
