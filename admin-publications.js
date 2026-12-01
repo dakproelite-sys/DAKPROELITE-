@@ -12,8 +12,10 @@ import {
     serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-const CLOUDINARY_CLOUD_NAME = "iufene3y";
-const CLOUDINARY_UPLOAD_PRESET = "dakproelite_preset";
+const R2_BUCKET = "dakproelite-stockage";
+const R2_ENDPOINT = "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com";
+const R2_UPLOAD_URL = "/api/r2/upload";
+const R2_PUBLICATIONS_PREFIX = "publications/";
 
 /* CATALOGUE DES GROUPES DE CATÉGORIES AVEC ICÔNES ET SOUS-CATÉGORIES */
 const categoryGroups = [
@@ -202,61 +204,55 @@ let selectedSizesArray = [];
 let variantsArray = [];
 let selectedCategoryValue = "";
 
-function uploadToCloudinaryWithProgress(file, onProgress) {
+function uploadToR2WithProgress(fileOrBlob, key, onProgress) {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-    formData.append("folder", "dakproelite");
+    formData.append("file", fileOrBlob);
+    formData.append("key", key);
+    formData.append("bucket", R2_BUCKET);
+    formData.append("endpoint", R2_ENDPOINT);
+    formData.append("contentType", fileOrBlob.type || "application/octet-stream");
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, true);
+    xhr.open("POST", R2_UPLOAD_URL, true);
 
     xhr.upload.onprogress = function(event) {
-      if (event.lengthComputable) {
+      if (event.lengthComputable && onProgress) {
         const percentComplete = Math.round((event.loaded / event.total) * 100);
-        if (onProgress) onProgress(percentComplete);
+        onProgress(percentComplete);
       }
     };
 
     xhr.onload = function() {
       try {
-        const data = JSON.parse(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+        const data = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status >= 200 && xhr.status < 300 && (data.url || data.secure_url)) {
           if (onProgress) onProgress(100);
-          resolve(data.secure_url);
+          resolve({
+            url: data.url || data.secure_url,
+            key: data.key || key
+          });
         } else {
-          fallbackToBase64(file, resolve, reject, onProgress);
+          reject(new Error(data.error || `Échec upload Cloudflare R2 (${xhr.status})`));
         }
       } catch (e) {
-        fallbackToBase64(file, resolve, reject, onProgress);
+        reject(new Error("Réponse invalide lors de l'envoi vers Cloudflare R2."));
       }
     };
 
     xhr.onerror = function() {
-      fallbackToBase64(file, resolve, reject, onProgress);
+      reject(new Error("Erreur réseau lors de l'envoi vers Cloudflare R2."));
     };
 
     xhr.send(formData);
   });
 }
 
-function fallbackToBase64(file, resolve, reject, onProgress) {
-  const reader = new FileReader();
-  reader.onprogress = function(event) {
-    if (event.lengthComputable && onProgress) {
-      const percent = Math.round((event.loaded / event.total) * 100);
-      onProgress(percent);
-    }
-  };
-  reader.onload = function(e) {
-    if (onProgress) onProgress(100);
-    resolve(e.target.result);
-  };
-  reader.onerror = function() {
-    reject(new Error("Impossible de traiter le fichier localement."));
-  };
-  reader.readAsDataURL(file);
+function sanitizeFileSegment(name = "fichier") {
+  return String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "_")
+    .replace(/_+/g, "_");
 }
 
 export async function init() {
@@ -412,7 +408,7 @@ export async function init() {
                     <div class="form-group">
                         <label><i class="fa-solid fa-folder-open"></i> Photo Principale / Vidéo par défaut</label>
                         <input type="file" id="adminUniversalFile" accept="image/*,video/*">
-                        <small style="color: #ffcc00; font-size: 10px; margin-top: 4px;">Upload instantané avec suivi de progression 0% - 100%</small>
+                        <small style="color: #ffcc00; font-size: 10px; margin-top: 4px;">Upload instantané vers Cloudflare R2 avec suivi 0% - 100%</small>
                     </div>
 
                     <div class="form-group">
@@ -483,7 +479,6 @@ export async function init() {
             matchedCats.forEach(([icon, name]) => {
                 const card = document.createElement("div");
                 card.className = `cat-card ${selectedCategoryValue === name ? 'selected' : ''}`;
-                // STRUCTURE VISUELLE : ICÔNE EN HAUT, NOM EN BAS
                 card.innerHTML = `
                     <span class="cat-icon">${icon}</span>
                     <span class="cat-name">${name}</span>
@@ -494,7 +489,6 @@ export async function init() {
                     selectedCategoryDisplay.textContent = `Catégorie active : ${name}`;
                     renderVisualCategories(categorySearchInput.value);
 
-                    // Événement personnalisé pour basculer directement sur la catégorie dans le reste de l'app
                     window.dispatchEvent(new CustomEvent("dakpro-category-selected", {
                         detail: { category: name }
                     }));
@@ -546,22 +540,26 @@ export async function init() {
         if (files.length === 0) return;
 
         btnTriggerMultiUpload.disabled = true;
+        const batchId = `pub_${Date.now()}`;
 
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
             const cleanName = file.name.substring(0, file.name.lastIndexOf('.')) || `Modèle ${variantsArray.length + 1}`;
-            
+            const safeFile = sanitizeFileSegment(file.name || `variante_${i}.webp`);
+            const r2Key = `${R2_PUBLICATIONS_PREFIX}${batchId}/variantes/${i}_${safeFile}`;
+
             let uploadedUrl = "";
             try {
                 btnTriggerMultiUpload.textContent = `⏳ Upload variante ${i+1}/${files.length} (0%)...`;
-                statusBox.textContent = `⏳ Traitement et envoi de la variante ${i+1}/${files.length} vers Cloudinary...`;
+                statusBox.textContent = `⏳ Envoi de la variante ${i+1}/${files.length} vers Cloudflare R2...`;
 
-                uploadedUrl = await uploadToCloudinaryWithProgress(file, (percent) => {
+                const uploaded = await uploadToR2WithProgress(file, r2Key, (percent) => {
                     btnTriggerMultiUpload.textContent = `⏳ Upload variante ${i+1}/${files.length} (${percent}%)`;
-                    statusBox.textContent = `⏳ Upload variante ${i+1} sur ${files.length} : ${percent}%`;
+                    statusBox.textContent = `⏳ Upload variante ${i+1} sur ${files.length} vers R2 : ${percent}%`;
                 });
+                uploadedUrl = uploaded.url;
             } catch (err) {
-                console.warn("Erreur Cloudinary, passage en Base64 de secours", err);
+                console.warn("Erreur Cloudflare R2 variante :", err);
                 uploadedUrl = URL.createObjectURL(file);
             }
 
@@ -569,7 +567,9 @@ export async function init() {
                 couleur: cleanName,
                 prix: null,
                 stock: 10,
-                image: uploadedUrl
+                image: uploadedUrl,
+                r2Bucket: R2_BUCKET,
+                r2Key: r2Key
             });
             
             renderVariantCards();
@@ -682,33 +682,50 @@ export async function init() {
         publishBtn.disabled = true;
 
         try {
+            const newRef = push(ref(db, "publications"));
+            const prodId = newRef.key;
+            const vendeurUid = currentUser?.uid || "admin_dakpro_id";
+            const pubFolder = `${R2_PUBLICATIONS_PREFIX}${prodId}`;
+
             let mainImageUrl = "";
             let mainVideoUrl = "";
+            let mediaR2Key = `${pubFolder}/media`;
             const universalFile = universalFileInput.files[0];
 
             if (universalFile) {
-                const uploadedUrl = await uploadToCloudinaryWithProgress(universalFile, (percent) => {
-                    publishBtn.textContent = `⏳ MÉDIA PRINCIPAL : ${percent}%`;
-                    statusBox.textContent = `⏳ Téléversement du média principal : ${percent}%`;
+                const safeMainFile = sanitizeFileSegment(universalFile.name || "media");
+                mediaR2Key = `${pubFolder}/${safeMainFile}`;
+
+                const uploadedMedia = await uploadToR2WithProgress(universalFile, mediaR2Key, (percent) => {
+                    publishBtn.textContent = `⏳ MÉDIA PRINCIPAL R2 : ${percent}%`;
+                    statusBox.textContent = `⏳ Téléversement vers Cloudflare R2 : ${percent}%`;
                 });
 
                 if (universalFile.type.startsWith("video/")) {
-                    mainVideoUrl = uploadedUrl;
+                    mainVideoUrl = uploadedMedia.url;
                 } else {
-                    mainImageUrl = uploadedUrl;
+                    mainImageUrl = uploadedMedia.url;
                 }
             }
 
             if (!mainImageUrl && variantsArray.length > 0 && variantsArray[0].image) {
                 mainImageUrl = variantsArray[0].image;
+                mediaR2Key = variantsArray[0].r2Key || mediaR2Key;
+            }
+
+            const descriptionText = document.getElementById("adminProductDescription").value.trim();
+            const texteR2Key = `${pubFolder}/contenu.txt`;
+            let texteUrl = "";
+
+            if (descriptionText.length > 0) {
+                statusBox.textContent = "⏳ Envoi de l'écrit vers Cloudflare R2...";
+                const txtBlob = new Blob([descriptionText], { type: "text/plain;charset=utf-8" });
+                const uploadedTxt = await uploadToR2WithProgress(txtBlob, texteR2Key);
+                texteUrl = uploadedTxt.url;
             }
 
             publishBtn.textContent = "⚡ ENREGISTREMENT FIREBASE & GÉNÉRATION AFFILIATION...";
             statusBox.textContent = "⚡ Écriture des données comptables et du lien d'affiliation...";
-
-            const newRef = push(ref(db, "publications"));
-            const prodId = newRef.key;
-            const vendeurUid = currentUser?.uid || "admin_dakpro_id";
 
             const baseUrl = window.location.origin + window.location.pathname;
             const lienAffiliation = `${baseUrl}?produit=${prodId}&ref=${vendeurUid}`;
@@ -721,12 +738,14 @@ export async function init() {
             const commVendeurPct = parseFloat(document.getElementById("adminCommissionProduit").value) || 80;
             const commAffiliationPct = parseFloat(document.getElementById("adminCommissionAffiliation").value) || 5;
             const commPlateformePct = parseFloat(document.getElementById("adminCommissionPlateforme").value) || 15;
+            const resolvedMainImage = mainImageUrl || "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png";
 
             const payload = {
                 id: prodId,
                 nom: nom,
                 nom_en: nom,
                 titre: nom,
+                apercuTexte: descriptionText.slice(0, 180),
                 vendeurNom: vendeurNom,
                 vendeurId: vendeurUid,
                 categorie: selectedCategoryValue,
@@ -736,10 +755,16 @@ export async function init() {
                 devise: document.getElementById("adminProductCurrency").value || "FCFA",
                 taillesDisponibles: selectedSizesArray,
                 variantes: variantsArray,
-                image: mainImageUrl || "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png",
+                stockage: "r2",
+                r2Bucket: R2_BUCKET,
+                r2Key: mediaR2Key,
+                image: resolvedMainImage,
+                imageUrl: resolvedMainImage,
                 video: mainVideoUrl,
-                description: document.getElementById("adminProductDescription").value.trim(),
-                description_en: document.getElementById("adminProductDescription").value.trim(),
+                texteR2Key: texteR2Key,
+                texteUrl: texteUrl,
+                description: descriptionText,
+                description_en: descriptionText,
                 isFlash: isFlash,
                 isRecommande: isRecommande,
                 lienAffiliation: lienAffiliation,
@@ -762,7 +787,6 @@ export async function init() {
             };
 
             await set(ref(db, `publications/${prodId}`), payload);
-            await set(ref(db, `produits/${prodId}`), payload);
 
             statusBox.textContent = "✅ PUBLICATION RÉUSSIE À 100% !";
             alert(`✅ ARTICLE, VARIANTES ET LIENS D'AFFILIATION PUBLIÉS !\n\n🔗 Lien d'affiliation généré :\n${lienAffiliation}\n\n🕒 Publié le : ${fullDateTime}`);

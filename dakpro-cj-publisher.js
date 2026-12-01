@@ -1,7 +1,8 @@
 // ============================================================
-// DAKPRO ÉLITE — dakpro-cj-publisher.js
+// DAKPRO ÉLITE — dakpro-cj-publisher-r2.js
 // MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
 // DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES & EN MASSE
+// STOCKAGE MÉDIAS & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
 // ============================================================
 
 import {
@@ -294,10 +295,12 @@ export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
     FIREBASE_PATH: "publications",
-    CLOUDINARY: {
-        cloudName: "iufene3y",
-        uploadPreset: "dakproelite_preset",
-        folder: "dakproelite"
+    R2: {
+        provider: "cloudflare_r2",
+        bucket: "dakproelite-stockage",
+        endpoint: "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com",
+        path: "publications/",
+        uploadEndpoint: "/api/r2/upload"
     },
     exchangeRate: 655,
     marginPercent: 30, // 5% affiliation + 25% plateforme
@@ -335,9 +338,28 @@ function parseDescription(rawDesc) {
     return text.trim() ? text.trim() : rawDesc;
 }
 
+async function uploadFileToR2({ fileOrBlob, key, contentType }) {
+    const formData = new FormData();
+    formData.append("file", fileOrBlob);
+    formData.append("key", key);
+    formData.append("bucket", CONFIG.R2.bucket);
+    formData.append("endpoint", CONFIG.R2.endpoint);
+    formData.append("contentType", contentType);
+
+    const response = await fetch(CONFIG.R2.uploadEndpoint, {
+        method: "POST",
+        body: formData
+    });
+
+    if (!response.ok) {
+        throw new Error(`Échec envoi Cloudflare R2 (${key}) : ${response.status}`);
+    }
+
+    return await response.json();
+}
+
 export class DakproCJPublisher {
     constructor(product, containerId = "module-container") {
-        // Supporte soit un seul produit, soit une liste/file d'attente de produits
         let queue = [];
         if (Array.isArray(product)) {
             queue = product.slice();
@@ -358,7 +380,7 @@ export class DakproCJPublisher {
         this.queue = queue.length > 0 ? queue : [{}];
         this.activeIndex = 0;
         this.queuePage = 1;
-        this.queuePageSize = 50; // Fenêtrage haute performance même pour des milliers d'articles
+        this.queuePageSize = 50;
 
         this.product = this.queue[0] || {};
         this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
@@ -441,11 +463,9 @@ export class DakproCJPublisher {
             .commission-input input { width: 100%; background: #050505; border: 1px solid #333; color: #ffcc00; padding: 8px; border-radius: 6px; text-align: center; font-weight: 800; }
             .commission-calc-info { font-size: 10px; color: #22c55e; text-align: center; font-weight: 700; background: #050505; padding: 8px; border-radius: 6px; border: 1px solid #282836; line-height: 1.5; white-space: pre-line; }
             
-            .btn-pub-action { background: linear-gradient(135deg, #ffcc00, #e6b800); color: #000; font-weight: 900; border: none; padding: 14px 25px; border-radius: 8px; cursor: pointer; transition: .2s; text-transform: uppercase; font-size: 13px; width: 100%; margin-top: 15px; }
-            .btn-pub-all { background: linear-gradient(135deg, #16a34a, #15803d); color: #ffffff; font-weight: 900; border: 1px solid #4ade80; padding: 14px 25px; border-radius: 8px; cursor: pointer; transition: .2s; text-transform: uppercase; font-size: 13px; width: 100%; margin-top: 10px; }
-            .btn-pub-all:disabled, .btn-pub-action:disabled { opacity: 0.5; cursor: not-allowed; }
+            .btn-pub-all { background: linear-gradient(135deg, #16a34a, #15803d); color: #ffffff; font-weight: 900; border: 1px solid #4ade80; padding: 14px 25px; border-radius: 8px; cursor: pointer; transition: .2s; text-transform: uppercase; font-size: 13px; width: 100%; margin-top: 15px; }
+            .btn-pub-all:disabled { opacity: 0.5; cursor: not-allowed; }
 
-            /* Espace multi-produits haute capacité */
             .bulk-queue-panel { background: #13131a; border: 1px solid #282836; border-radius: 12px; padding: 16px; margin-top: 20px; }
             .bulk-queue-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
             .bulk-queue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; max-height: 520px; overflow-y: auto; padding-right: 4px; }
@@ -461,7 +481,6 @@ export class DakproCJPublisher {
             .preview-box { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0d0d11; border: 1px dashed #282836; border-radius: 8px; padding: 15px; gap: 8px; }
             .status-box { margin-bottom: 15px; padding: 10px; border-radius: 8px; font-size: 11px; font-weight: 700; background: #050505; border: 1px solid #282836; color: #ffcc00; text-align: center; }
 
-            /* Styles du sélecteur exhaustif intégré */
             .dpe-cat-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
             .dpe-copy-cat-btn { background: #16161c; color: #ffcc00; border: 1px solid #d4af37; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700; }
             .dpe-reset-cat-btn { background: #16161c; color: #22c55e; border: 1px solid #22c55e; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: 700; }
@@ -495,7 +514,7 @@ export class DakproCJPublisher {
                 <span>📦 Publication CJ — DAKPROÉLITE</span>
                 <button type="button" class="dakcj-back-btn" id="dakcj-back">← Retour au Catalogue</button>
             </div>
-            <div id="adminPublicationStatus" class="status-box">Produit CJ chargé avec succès. Prêt pour la publication (${this.queue.length} article(s) en file)</div>
+            <div id="adminPublicationStatus" class="status-box">Produit CJ chargé avec succès. Prêt pour la publication vers Cloudflare R2 (${this.queue.length} article(s) en file)</div>
 
             <div class="pub-grid">
                 <div class="pub-card">
@@ -598,7 +617,6 @@ export class DakproCJPublisher {
                         </div>
                     </div>
 
-                    <button type="button" id="adminAddProduct" class="btn-pub-action">🚀 Publier l'Article CJ & Générer le Lien d'Affiliation</button>
                     <button type="button" id="adminPublishAllProducts" class="btn-pub-all">⚡ Publier Tous les Produits & Variantes (${this.queue.length})</button>
                 </div>
 
@@ -610,14 +628,13 @@ export class DakproCJPublisher {
                 </div>
             </div>
 
-            <!-- Espace d'affichage de tous les produits importés (supporte grand volume avec pagination) -->
             <div class="bulk-queue-panel" id="dpeBulkQueuePanel">
                 <div class="bulk-queue-header">
                     <div style="font-size:13px;font-weight:900;color:#ffcc00;text-transform:uppercase;">
                         📚 Produits Prêts à Publier (${this.queue.length} article(s))
                     </div>
                     <div style="font-size:11px;color:#a1a1aa;">
-                        Cliquez sur un article pour inspecter/modifier ses variantes et sa description avant publication globale
+                        Cliquez sur un article pour inspecter/modifier ses variantes et sa description avant publication vers Cloudflare R2
                     </div>
                 </div>
                 <div class="bulk-queue-grid" id="dpeBulkQueueGrid"></div>
@@ -1010,11 +1027,6 @@ export class DakproCJPublisher {
         if (affInput) affInput.addEventListener("input", () => this.updateCalculations());
         if (platInput) platInput.addEventListener("input", () => this.updateCalculations());
 
-        const pubBtn = document.getElementById("adminAddProduct");
-        if (pubBtn) {
-            pubBtn.addEventListener("click", () => this.saveProduct());
-        }
-
         const pubAllBtn = document.getElementById("adminPublishAllProducts");
         if (pubAllBtn) {
             pubAllBtn.addEventListener("click", () => this.publishAllProducts());
@@ -1163,7 +1175,12 @@ export class DakproCJPublisher {
             platPct,
             isFlash,
             isRecommande,
-            vendeurUid
+            vendeurUid,
+            r2Key = "",
+            imageUrl = "",
+            texteR2Key = "",
+            texteUrl = "",
+            apercuTexte = ""
         } = options;
 
         const margeAppliquee = affPct + platPct;
@@ -1171,6 +1188,7 @@ export class DakproCJPublisher {
         const prodId = newRef.key;
         const baseUrl = window.location.origin + window.location.pathname;
         const lienAffiliation = `${baseUrl}?produit=${prodId}&ref=${vendeurUid}`;
+        const finalImage = cleanImageUrl(imageUrl || image);
 
         const now = new Date();
         const dateStr = now.toLocaleDateString("fr-FR", { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -1183,6 +1201,7 @@ export class DakproCJPublisher {
                 nom: nom,
                 nom_en: nom,
                 titre: nom,
+                apercuTexte: apercuTexte || String(description || "").slice(0, 180),
                 fournisseur: "CJdropshipping",
                 cjPid: String(item.pid || ""),
                 vendeurNom: vendeurNom,
@@ -1196,7 +1215,13 @@ export class DakproCJPublisher {
                 devise: "FCFA",
                 taillesDisponibles: [],
                 variantes: variantes || [],
-                image: cleanImageUrl(image),
+                stockage: "r2",
+                r2Bucket: CONFIG.R2.bucket,
+                r2Key: r2Key || `${CONFIG.R2.path}${prodId}/image.webp`,
+                image: finalImage,
+                imageUrl: finalImage,
+                texteR2Key: texteR2Key || `${CONFIG.R2.path}${prodId}/contenu.txt`,
+                texteUrl: texteUrl || "",
                 description: description || "",
                 isFlash: isFlash,
                 isRecommande: isRecommande,
@@ -1217,88 +1242,6 @@ export class DakproCJPublisher {
         };
     }
 
-    async saveProduct() {
-        const nomEl = document.getElementById("adminProductName");
-        const vendeurEl = document.getElementById("adminVendeurNom");
-        const prixEl = document.getElementById("adminProductPrice");
-        const basePriceEl = document.getElementById("adminBasePrice");
-        const promoEl = document.getElementById("adminProductPromoPrice");
-        const descEl = document.getElementById("adminProductDescription");
-        const catInput = document.getElementById("adminCategorieInput");
-        const flashEl = document.getElementById("isFlashCheck");
-        const recoEl = document.getElementById("isRecommandeCheck");
-        const statusBox = document.getElementById("adminPublicationStatus");
-        const publishBtn = document.getElementById("adminAddProduct");
-        const publishAllBtn = document.getElementById("adminPublishAllProducts");
-
-        const nom = nomEl ? nomEl.value.trim() : "";
-        const vendeurNom = vendeurEl ? vendeurEl.value.trim() || "CJdropshipping" : "CJdropshipping";
-        const prix = prixEl ? parseFloat(prixEl.value) : 0;
-        const prixBase = basePriceEl ? parseFloat(basePriceEl.value) : 0;
-        
-        const affPct = parseFloat(document.getElementById("adminCommissionAffiliation")?.value) ?? CONFIG.commissions.affiliation;
-        const platPct = parseFloat(document.getElementById("adminCommissionPlateforme")?.value) ?? CONFIG.commissions.plateforme;
-
-        const isFlash = flashEl ? flashEl.checked : false;
-        const isRecommande = recoEl ? recoEl.checked : false;
-
-        if (!nom || isNaN(prix) || prix < 0) {
-            return alert("⚠️ Veuillez remplir le nom de l'article et indiquer un prix valide.");
-        }
-
-        if (publishBtn) {
-            publishBtn.disabled = true;
-            publishBtn.textContent = "⚡ PUBLICATION SUR FIREBASE...";
-        }
-        if (publishAllBtn) publishAllBtn.disabled = true;
-
-        try {
-            const currentUser = window.currentUser || this.auth.currentUser || null;
-            const vendeurUid = currentUser?.uid || "admin_dakpro_id";
-            const promoValue = promoEl && promoEl.value ? parseFloat(promoEl.value) : null;
-            const descValue = descEl ? descEl.value.trim() : "";
-            const typedCat = catInput ? catInput.value.trim() : "";
-            const catValue = typedCat || manualCategoryOverride || productCategoryValue || detectCategoryIntelligently({
-                ...this.product,
-                name: nom,
-                description: descValue,
-                variantes: variantsArray
-            }, "");
-
-            const { prodId, payload } = this.buildPayloadForItem(this.product, {
-                nom,
-                vendeurNom,
-                prixBase,
-                prix,
-                promoValue,
-                description: descValue,
-                variantes: variantsArray,
-                image: this.product.image,
-                categorie: catValue,
-                affPct,
-                platPct,
-                isFlash,
-                isRecommande,
-                vendeurUid
-            });
-
-            await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
-            await set(ref(this.db, `produits/${prodId}`), payload);
-
-            if (statusBox) statusBox.textContent = "✅ PRODUIT CJ PUBLIÉ AVEC SUCCÈS !";
-            alert(`🚀 PRODUIT CJ & VARIANTES PUBLIÉS AVEC SUCCÈS !\n\n📁 Catégorie : ${payload.categorie}\n🔗 Lien :\n${payload.lienAffiliation}`);
-            returnToCatalog();
-        } catch (err) {
-            console.error(err);
-            alert("❌ Erreur : " + err.message);
-            if (publishBtn) {
-                publishBtn.disabled = false;
-                publishBtn.textContent = "🚀 Publier l'Article CJ & Générer le Lien d'Affiliation";
-            }
-            if (publishAllBtn) publishAllBtn.disabled = false;
-        }
-    }
-
     async publishAllProducts() {
         const list = Array.isArray(this.queue) && this.queue.length > 0 ? this.queue : [this.product];
         const vendeurEl = document.getElementById("adminVendeurNom");
@@ -1306,7 +1249,6 @@ export class DakproCJPublisher {
         const recoEl = document.getElementById("isRecommandeCheck");
         const catInput = document.getElementById("adminCategorieInput");
         const statusBox = document.getElementById("adminPublicationStatus");
-        const publishBtn = document.getElementById("adminAddProduct");
         const publishAllBtn = document.getElementById("adminPublishAllProducts");
 
         const vendeurNom = vendeurEl ? vendeurEl.value.trim() || "CJdropshipping International" : "CJdropshipping International";
@@ -1317,20 +1259,25 @@ export class DakproCJPublisher {
         const isRecommande = recoEl ? recoEl.checked : false;
         const sharedCatOverride = manualCategoryOverride || (catInput ? catInput.value.trim() : "");
 
-        if (publishBtn) publishBtn.disabled = true;
         if (publishAllBtn) {
             publishAllBtn.disabled = true;
-            publishAllBtn.textContent = `⚡ PUBLICATION EN COURS (0 / ${list.length})...`;
+            publishAllBtn.textContent = `⚡ PUBLICATION SUR CLOUDFLARE R2 (0 / ${list.length})...`;
         }
 
-        const currentUser = window.currentUser || this.auth.currentUser || null;
+        const currentUser = window.currentUser || this.auth?.currentUser || null;
         const vendeurUid = currentUser?.uid || "admin_dakpro_id";
         let publishedCount = 0;
 
         try {
             for (let i = 0; i < list.length; i++) {
                 const item = list[i] || {};
-                const itemName = (item.name || item.productNameEn || item.productName || "").trim();
+                const itemName = (
+                    (i === this.activeIndex ? document.getElementById("adminProductName")?.value : "") ||
+                    item.name ||
+                    item.productNameEn ||
+                    item.productName ||
+                    ""
+                ).trim();
                 const rawUsd = Number(item.price || item.sellPrice || 0);
                 const prixBase = Math.round(rawUsd * CONFIG.exchangeRate);
                 const prixFinal = Math.round(prixBase * (1 + margeAppliquee / 100));
@@ -1339,7 +1286,8 @@ export class DakproCJPublisher {
                     continue;
                 }
 
-                const itemDesc = parseDescription(item.description || item.desc || "");
+                const rawDesc = (i === this.activeIndex ? document.getElementById("adminProductDescription")?.value : "") ||
+                    parseDescription(item.description || item.desc || "");
                 const itemImage = cleanImageUrl(item.image || item.bigImage || item.productImage);
 
                 let itemVariants = [];
@@ -1351,7 +1299,41 @@ export class DakproCJPublisher {
 
                 const smartCategory = (i === this.activeIndex && sharedCatOverride)
                     ? sharedCatOverride
-                    : detectCategoryIntelligently({ ...item, variantes: itemVariants, image: itemImage }, "");
+                    : detectCategoryIntelligently({ ...item, variantes: itemVariants, image: itemImage, description: rawDesc }, "");
+
+                const tempRef = push(ref(this.db, CONFIG.FIREBASE_PATH));
+                const pubFolder = `${CONFIG.R2.path}${tempRef.key}`;
+                const imageR2Key = `${pubFolder}/image.webp`;
+                let finalImageUrl = itemImage;
+
+                if (itemImage) {
+                    try {
+                        const imgResp = await fetch(itemImage);
+                        if (imgResp.ok) {
+                            const imgBlob = await imgResp.blob();
+                            const uploadedImg = await uploadFileToR2({
+                                fileOrBlob: imgBlob,
+                                key: imageR2Key,
+                                contentType: imgBlob.type || "image/webp"
+                            });
+                            if (uploadedImg?.url) finalImageUrl = uploadedImg.url;
+                        }
+                    } catch (_) { /* conserve itemImage en secours */ }
+                }
+
+                const texteR2Key = `${pubFolder}/contenu.txt`;
+                const texteComplet = typeof rawDesc === "string" ? rawDesc : JSON.stringify(rawDesc || "");
+                let finalTexteUrl = "";
+
+                if (texteComplet.trim().length > 0) {
+                    const txtBlob = new Blob([texteComplet], { type: "text/plain;charset=utf-8" });
+                    const uploadedTxt = await uploadFileToR2({
+                        fileOrBlob: txtBlob,
+                        key: texteR2Key,
+                        contentType: "text/plain; charset=utf-8"
+                    });
+                    if (uploadedTxt?.url) finalTexteUrl = uploadedTxt.url;
+                }
 
                 const { prodId, payload } = this.buildPayloadForItem(item, {
                     nom: itemName,
@@ -1359,40 +1341,43 @@ export class DakproCJPublisher {
                     prixBase,
                     prix: prixFinal,
                     promoValue: null,
-                    description: itemDesc,
+                    description: texteComplet,
                     variantes: itemVariants,
-                    image: itemImage,
+                    image: finalImageUrl,
                     categorie: smartCategory,
                     affPct,
                     platPct,
                     isFlash,
                     isRecommande,
-                    vendeurUid
+                    vendeurUid,
+                    r2Key: imageR2Key,
+                    imageUrl: finalImageUrl,
+                    texteR2Key,
+                    texteUrl: finalTexteUrl,
+                    apercuTexte: texteComplet.slice(0, 180)
                 });
 
                 await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
-                await set(ref(this.db, `produits/${prodId}`), payload);
 
                 publishedCount++;
                 if (publishAllBtn) {
-                    publishAllBtn.textContent = `⚡ PUBLICATION EN COURS (${publishedCount} / ${list.length})...`;
+                    publishAllBtn.textContent = `⚡ PUBLICATION SUR CLOUDFLARE R2 (${publishedCount} / ${list.length})...`;
                 }
                 if (statusBox) {
-                    statusBox.textContent = `Publication globale : ${publishedCount} / ${list.length} produit(s) publié(s) (${smartCategory})...`;
+                    statusBox.textContent = `Publication Cloudflare R2 : ${publishedCount} / ${list.length} publication(s) (${smartCategory})...`;
                 }
             }
 
             if (statusBox) {
-                statusBox.textContent = `✅ ${publishedCount} PRODUIT(S) & VARIANTES PUBLIÉS AVEC SUCCÈS !`;
+                statusBox.textContent = `✅ ${publishedCount} PUBLICATION(S) ENVOYÉE(S) SUR CLOUDFLARE R2 & ENREGISTRÉE(S) DANS PUBLICATIONS !`;
             }
-            alert(`🚀 ${publishedCount} produit(s), images principales et variantes ont été publiés avec succès !`);
+            alert(`🚀 ${publishedCount} publication(s), images et écrits ont été dirigés vers Cloudflare R2 (${CONFIG.R2.bucket}) et enregistrés dans ${CONFIG.FIREBASE_PATH} !`);
             window.dpeBulkQueue = [];
             localStorage.removeItem("dakpro_cj_bulk_queue");
             returnToCatalog();
         } catch (err) {
             console.error(err);
-            alert("❌ Erreur lors de la publication globale : " + err.message);
-            if (publishBtn) publishBtn.disabled = false;
+            alert("❌ Erreur lors de la publication vers Cloudflare R2 : " + err.message);
             if (publishAllBtn) {
                 publishAllBtn.disabled = false;
                 publishAllBtn.textContent = `⚡ Publier Tous les Produits & Variantes (${list.length})`;
