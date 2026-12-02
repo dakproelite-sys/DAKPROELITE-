@@ -1,9 +1,10 @@
-/* ============================================================
-   DAKPRO ÉLITE — admin-publications.js
-   MODULE DE PUBLICATION UNIFIÉ AVEC CATÉGORIES VISUELLES (ICÔNE EN HAUT, NOM EN BAS),
-   LIENS D'AFFILIATION, COMMISSIONS ET MULTI-VARIANTES ILLIMITÉES
-   STOCKAGE MÉDIAS (IMAGES, VIDÉOS) & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
-============================================================ */
+// ============================================================
+// DAKPRO ÉLITE — admin-publications.js
+// MODULE DE PUBLICATION UNIFIÉ AVEC CATÉGORIES VISUELLES (ICÔNE EN HAUT, NOM EN BAS),
+// LIENS D'AFFILIATION, COMMISSIONS ET MULTI-VARIANTES ILLIMITÉES
+// STOCKAGE MÉDIAS (IMAGES, VIDÉOS) : CLOUDFLARE R2 (dakproelite-stockage)
+// BASE ALLÉGÉE : FIREBASE REALTIME DATABASE
+// ============================================================
 
 import {
     getDatabase,
@@ -15,7 +16,7 @@ import {
 
 const R2_BUCKET = "dakproelite-stockage";
 const R2_ENDPOINT = "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com";
-const R2_UPLOAD_URL = "/api/r2/upload";
+const R2_WORKER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev";
 const R2_PUBLICATIONS_PREFIX = "publications/";
 
 /* CATALOGUE DES GROUPES DE CATÉGORIES AVEC ICÔNES ET SOUS-CATÉGORIES */
@@ -210,12 +211,10 @@ function uploadToR2WithProgress(fileOrBlob, key, onProgress) {
     const formData = new FormData();
     formData.append("file", fileOrBlob);
     formData.append("key", key);
-    formData.append("bucket", R2_BUCKET);
-    formData.append("endpoint", R2_ENDPOINT);
     formData.append("contentType", fileOrBlob.type || "application/octet-stream");
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", R2_UPLOAD_URL, true);
+    xhr.open("POST", R2_WORKER_URL, true);
 
     xhr.upload.onprogress = function(event) {
       if (event.lengthComputable && onProgress) {
@@ -225,19 +224,23 @@ function uploadToR2WithProgress(fileOrBlob, key, onProgress) {
     };
 
     xhr.onload = function() {
+      const rawText = xhr.responseText || "";
+      let data;
       try {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300 && (data.url || data.secure_url)) {
-          if (onProgress) onProgress(100);
-          resolve({
-            url: data.url || data.secure_url,
-            key: data.key || key
-          });
-        } else {
-          reject(new Error(data.error || `Échec upload Cloudflare R2 (${xhr.status})`));
-        }
+        data = JSON.parse(rawText);
       } catch (e) {
-        reject(new Error("Réponse invalide lors de l'envoi vers Cloudflare R2."));
+        reject(new Error(`Réponse non-JSON (${xhr.status}) : ${rawText.slice(0, 140)}`));
+        return;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && data.success !== false && data.url && data.key) {
+        if (onProgress) onProgress(100);
+        resolve({
+          url: data.url,
+          key: data.key
+        });
+      } else {
+        reject(new Error(data.detail || data.error || `Échec upload Cloudflare R2 (${xhr.status})`));
       }
     };
 
@@ -285,7 +288,6 @@ export async function init() {
             .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #ffcc00; font-weight: 700; cursor: pointer; }
             .checkbox-item input { width: auto; cursor: pointer; }
 
-            /* DESIGN CATÉGORIES VISUELLES : ICÔNE EN HAUT, NOM EN BAS */
             .category-picker-box { background: #0a0c10; border: 1px solid #282836; border-radius: 8px; padding: 12px; margin-bottom: 15px; max-height: 350px; overflow-y: auto; }
             .cat-search-input { width: 100%; padding: 10px; font-size: 12px; border: 1px solid #282836; border-radius: 6px; background: #050505; color: #ffcc00; margin-bottom: 12px; outline: none; }
             .cat-section { margin-bottom: 15px; }
@@ -737,7 +739,6 @@ export async function init() {
                     prix: v.prix ?? null,
                     stock: v.stock ?? 10,
                     image: finalVarUrl,
-                    r2Bucket: R2_BUCKET,
                     r2Key: finalVarKey
                 });
             }
@@ -748,16 +749,6 @@ export async function init() {
             }
 
             const descriptionText = document.getElementById("adminProductDescription").value.trim();
-            let texteR2Key = "";
-            let texteUrl = "";
-
-            if (descriptionText.length > 0) {
-                texteR2Key = `${pubFolder}/contenu.txt`;
-                statusBox.textContent = "⏳ Envoi de l'écrit vers Cloudflare R2...";
-                const txtBlob = new Blob([descriptionText], { type: "text/plain;charset=utf-8" });
-                const uploadedTxt = await uploadToR2WithProgress(txtBlob, texteR2Key);
-                texteUrl = uploadedTxt.url;
-            }
 
             publishBtn.textContent = "⚡ ENREGISTREMENT FIREBASE & GÉNÉRATION AFFILIATION...";
             statusBox.textContent = "⚡ Écriture des données comptables et du lien d'affiliation...";
@@ -778,9 +769,8 @@ export async function init() {
             const payload = {
                 id: prodId,
                 nom: nom,
-                nom_en: nom,
                 titre: nom,
-                apercuTexte: descriptionText.slice(0, 180),
+                apercuTexte: descriptionText.slice(0, 160),
                 vendeurNom: vendeurNom,
                 vendeurId: vendeurUid,
                 categorie: selectedCategoryValue,
@@ -795,12 +785,8 @@ export async function init() {
                 r2Key: mediaR2Key,
                 image: resolvedMainImage,
                 imageUrl: resolvedMainImage,
-                video: mainVideoUrl,
                 videoUrl: mainVideoUrl,
-                texteR2Key: texteR2Key,
-                texteUrl: texteUrl,
                 description: descriptionText,
-                description_en: descriptionText,
                 isFlash: isFlash,
                 isRecommande: isRecommande,
                 lienAffiliation: lienAffiliation,

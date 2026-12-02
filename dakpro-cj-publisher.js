@@ -3,6 +3,7 @@
 // MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
 // DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES & EN MASSE
 // STOCKAGE MÉDIAS & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
+// BASE ALLÉGÉE : FIREBASE REALTIME DATABASE
 // ============================================================
 
 import {
@@ -299,8 +300,8 @@ const CONFIG = {
         provider: "cloudflare_r2",
         bucket: "dakproelite-stockage",
         endpoint: "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com",
-        path: "publications/",
-        uploadEndpoint: "/api/r2/upload"
+        workerUrl: "https://dakpro-upload-signer.dakproelite-f21.workers.dev",
+        path: "publications/"
     },
     exchangeRate: 655,
     marginPercent: 30,
@@ -351,41 +352,52 @@ async function uploadFileToR2({ fileOrBlob, key, contentType }) {
     const formData = new FormData();
     formData.append("file", fileOrBlob);
     formData.append("key", key);
-    formData.append("bucket", CONFIG.R2.bucket);
-    formData.append("endpoint", CONFIG.R2.endpoint);
-    formData.append("contentType", contentType);
+    formData.append("contentType", contentType || fileOrBlob.type || "application/octet-stream");
 
-    const response = await fetch(CONFIG.R2.uploadEndpoint, {
+    // Ne jamais définir manuellement Content-Type avec FormData
+    const response = await fetch(CONFIG.R2.workerUrl, {
         method: "POST",
         body: formData
     });
 
-    if (!response.ok) {
-        throw new Error(`Échec envoi Cloudflare R2 (${key}) : ${response.status}`);
+    const rawText = await response.text();
+    let data;
+    try {
+        data = JSON.parse(rawText);
+    } catch {
+        throw new Error(`Réponse non-JSON (${response.status}) : ${rawText.slice(0, 160)}`);
     }
 
-    return await response.json();
+    if (!response.ok || data.success === false) {
+        throw new Error(data.detail || data.error || `Échec envoi Cloudflare R2 (${key}) : ${response.status}`);
+    }
+
+    if (!data.url || !data.key) {
+        throw new Error("Réponse Cloudflare R2 incomplète : url ou key manquante.");
+    }
+
+    return {
+        url: data.url,
+        key: data.key
+    };
 }
 
 async function mirrorRemoteImageToR2(imageUrl, key) {
     const cleaned = cleanImageUrl(imageUrl);
-    if (!cleaned) return { url: cleaned, uploaded: false };
+    if (!cleaned) return { url: cleaned, key, uploaded: false };
     try {
         const imgResp = await fetch(cleaned);
-        if (!imgResp.ok) return { url: cleaned, uploaded: false };
+        if (!imgResp.ok) return { url: cleaned, key, uploaded: false };
         const imgBlob = await imgResp.blob();
         const uploaded = await uploadFileToR2({
             fileOrBlob: imgBlob,
             key,
             contentType: imgBlob.type || "image/webp"
         });
-        if (uploaded && uploaded.url) {
-            return { url: uploaded.url, uploaded: true };
-        }
+        return { url: uploaded.url, key: uploaded.key, uploaded: true };
     } catch (_) {
-        // Conserve l'URL d'origine en secours si le téléchargement distant est bloqué
+        return { url: cleaned, key, uploaded: false };
     }
-    return { url: cleaned, uploaded: false };
 }
 
 export class DakproCJPublisher {
@@ -1231,6 +1243,14 @@ export class DakproCJPublisher {
         const baseUrl = window.location.origin + window.location.pathname;
         const lienAffiliation = `${baseUrl}?produit=${prodId}&ref=${vendeurUid}`;
         const finalImage = cleanImageUrl(imageUrl || image);
+        const compactVariants = (variantes || []).slice(0, 12).map((v, i) => ({
+            id: v.id || `var_${i}`,
+            couleur: v.couleur || `Variante ${i + 1}`,
+            prix: v.prix ?? prix,
+            stock: v.stock ?? 10,
+            image: cleanImageUrl(v.image || finalImage),
+            r2Key: v.r2Key || ""
+        }));
 
         const now = new Date();
         const dateStr = now.toLocaleDateString("fr-FR", { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -1243,7 +1263,7 @@ export class DakproCJPublisher {
                 nom: nom,
                 nom_en: nom,
                 titre: nom,
-                apercuTexte: apercuTexte || String(description || "").slice(0, 180),
+                apercuTexte: apercuTexte || String(description || "").slice(0, 160),
                 fournisseur: "CJdropshipping",
                 cjPid: String(item.pid || ""),
                 vendeurNom: vendeurNom,
@@ -1255,16 +1275,14 @@ export class DakproCJPublisher {
                 margePourcentage: margeAppliquee,
                 prixPromo: promoValue,
                 devise: "FCFA",
-                taillesDisponibles: [],
-                variantes: variantes || [],
+                variantes: compactVariants,
                 stockage: "r2",
                 r2Bucket: CONFIG.R2.bucket,
                 r2Key: r2Key || `${CONFIG.R2.path}${prodId}/image.webp`,
                 image: finalImage,
                 imageUrl: finalImage,
-                texteR2Key: texteR2Key || `${CONFIG.R2.path}${prodId}/contenu.txt`,
+                texteR2Key: texteR2Key,
                 texteUrl: texteUrl || "",
-                description: description || "",
                 isFlash: isFlash,
                 isRecommande: isRecommande,
                 lienAffiliation: lienAffiliation,
@@ -1309,34 +1327,36 @@ export class DakproCJPublisher {
 
         const mirroredMain = await mirrorRemoteImageToR2(image, imageR2Key);
         const finalImageUrl = mirroredMain.url;
+        const finalImageKey = mirroredMain.key || imageR2Key;
 
-        const mirroredVariants = [];
-        for (let idx = 0; idx < (variantes || []).length; idx++) {
-            const v = variantes[idx] || {};
+        const preparedVariants = (variantes || []).slice(0, 12).map((v, idx) => {
             const safeColor = sanitizeFileName(v.couleur || `variante_${idx + 1}`);
-            const varR2Key = `${pubFolder}/variantes/${idx + 1}_${safeColor}.webp`;
-            const mirroredVar = await mirrorRemoteImageToR2(v.image, varR2Key);
-            mirroredVariants.push({
+            return {
                 ...v,
-                image: mirroredVar.url,
+                image: cleanImageUrl(v.image || finalImageUrl),
                 r2Bucket: CONFIG.R2.bucket,
-                r2Key: varR2Key
-            });
-        }
+                r2Key: `${pubFolder}/variantes/${idx + 1}_${safeColor}.webp`
+            };
+        });
 
         const texteR2Key = `${pubFolder}/contenu.txt`;
-        const texteComplet = typeof description === "string" ? description : JSON.stringify(description || "");
+        const texteComplet = typeof description === "string" ? description.trim() : "";
         let finalTexteUrl = "";
+        let finalTexteKey = "";
 
-        if (texteComplet.trim().length > 0) {
-            const txtBlob = new Blob([texteComplet], { type: "text/plain;charset=utf-8" });
-            const uploadedTxt = await uploadFileToR2({
-                fileOrBlob: txtBlob,
-                key: texteR2Key,
-                contentType: "text/plain; charset=utf-8"
-            });
-            if (uploadedTxt && uploadedTxt.url) {
+        if (texteComplet.length > 0) {
+            try {
+                const txtBlob = new Blob([texteComplet], { type: "text/plain;charset=utf-8" });
+                const uploadedTxt = await uploadFileToR2({
+                    fileOrBlob: txtBlob,
+                    key: texteR2Key,
+                    contentType: "text/plain; charset=utf-8"
+                });
                 finalTexteUrl = uploadedTxt.url;
+                finalTexteKey = uploadedTxt.key;
+            } catch (_) {
+                finalTexteUrl = "";
+                finalTexteKey = "";
             }
         }
 
@@ -1348,7 +1368,7 @@ export class DakproCJPublisher {
             prix,
             promoValue,
             description: texteComplet,
-            variantes: mirroredVariants,
+            variantes: preparedVariants,
             image: finalImageUrl,
             categorie,
             affPct,
@@ -1356,11 +1376,11 @@ export class DakproCJPublisher {
             isFlash,
             isRecommande,
             vendeurUid,
-            r2Key: imageR2Key,
+            r2Key: finalImageKey,
             imageUrl: finalImageUrl,
-            texteR2Key,
+            texteR2Key: finalTexteKey,
             texteUrl: finalTexteUrl,
-            apercuTexte: texteComplet.slice(0, 180)
+            apercuTexte: texteComplet.slice(0, 160)
         });
 
         await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
@@ -1408,7 +1428,7 @@ export class DakproCJPublisher {
 
         if (singleBtn) singleBtn.disabled = true;
         if (allBtn) allBtn.disabled = true;
-        if (statusBox) statusBox.textContent = "⏳ Publication de l'article, variantes et écrits vers Cloudflare R2...";
+        if (statusBox) statusBox.textContent = "⏳ Publication de l'article vers Cloudflare R2 et Firebase...";
 
         const currentUser = window.currentUser || this.auth?.currentUser || null;
         const vendeurUid = currentUser?.uid || "admin_dakpro_id";

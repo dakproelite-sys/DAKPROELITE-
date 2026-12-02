@@ -198,7 +198,7 @@ input:focus, select:focus, textarea:focus{
 <div class="admin-card">
   <div class="admin-header">
     <h2>🛠️ Publication Administrateur — Profil Métier</h2>
-    <p style="font-size:11px; color:#aaa;">Enregistrement des professionnels certifiés sur DAKPROÉLITE via Cloudinary</p>
+    <p style="font-size:11px; color:#aaa;">Enregistrement des professionnels certifiés sur DAKPROÉLITE via Cloudflare R2</p>
   </div>
 
   <form id="publicationForm">
@@ -282,7 +282,7 @@ input:focus, select:focus, textarea:focus{
   </form>
 </div>
 
-<!-- SDK FIREBASE & LOGIQUE CLOUDINARY -->
+<!-- SDK FIREBASE & LOGIQUE CLOUDFLARE R2 -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getDatabase, ref, push, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
@@ -300,8 +300,9 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-const CLOUDINARY_CLOUD_NAME = "iufene3y";
-const CLOUDINARY_UPLOAD_PRESET = "dakproelite_preset";
+const R2_BUCKET = "dakproelite-stockage";
+const R2_WORKER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev";
+const R2_METIERS_PREFIX = "metiers_publications/";
 
 const metiers = [
   "Producteur de coton","Producteur d'anacarde","Producteur de noix de cajou","Producteur de maïs","Producteur de sorgho","Producteur de manioc","Producteur d'igname","Producteur de riz","Producteur d'ananas","Producteur d'arachide","Producteur de soja","Producteur de cacao","Producteur de palmier à huile","Producteur d'huile de palme","Producteur de tomate","Producteur de piment","Producteur d'oignon","Producteur de gombo","Producteur de pastèque","Producteur de melon","Producteur de banane plantain","Producteur de banane douce","Producteur de karité","Producteur de noix de karité","Producteur de café","Producteur de canne à sucre","Producteur de mil","Producteur de petit mil","Producteur de fonio","Producteur de haricot","Producteur de niébé","Producteur de voandzou","Producteur de sésame","Producteur de gingembre","Producteur de curcuma","Producteur de papaye","Producteur de mangue","Producteur d'orange","Producteur de citron","Producteur d'avocat","Producteur de noix de coco","Producteur de tabac","Producteur de légumes feuilles","Producteur de chou","Producteur de carotte","Producteur de laitue","Producteur de concombre","Producteur d'aubergine","Producteur de patate douce","Producteur de taro","Producteur de plantain","Producteur de noix de kola","Producteur de baobab","Producteur de moringa","Producteur de neem","Producteur de jatropha","Producteur de sésame blanc","Producteur de sésame noir","Producteur de pois d'angole","Producteur de lentille","Producteur de pois chiche","Producteur de quinoa","Producteur de blé","Producteur d'orge","Producteur de seigle","Producteur de tournesol","Producteur de colza","Producteur de lin","Producteur de chanvre","Producteur de kenaf","Producteur de jute","Producteur de sisal","Producteur de raphia","Producteur de bambou","Producteur de rotin","Producteur de caoutchouc","Producteur de thé","Producteur de cacao fin","Producteur de cacao robusta","Producteur de vanille","Producteur de poivre","Producteur de cannelle","Producteur de clou de girofle","Producteur de muscade","Producteur de cardamome","Producteur de coriandre","Producteur de cumin","Producteur de fenouil","Producteur de menthe","Producteur de basilic","Producteur de persil","Producteur de coriandre fraîche","Producteur d'ail","Producteur d'échalote","Producteur de poireau","Producteur de céleri","Producteur de betterave","Producteur de radis","Producteur de navet","Producteur de potiron","Producteur de courge","Producteur de courgette","Producteur de concombre africain","Producteur de gombo rouge","Producteur de piment fort","Producteur de piment doux","Producteur de poivron","Producteur de tomate cerise","Producteur de tomate industrielle","Producteur de fraise","Producteur de pastèque naine","Producteur de melon d'eau","Producteur de goyave","Producteur de corossol","Producteur de pomme cannelle","Producteur de safou","Producteur de rônier","Producteur de néré","Producteur de karité sauvage","Producteur de tamarin","Producteur de jujube","Producteur de dattes","Producteur de figue de barbarie","Producteur de cactus","Producteur de spiruline","Producteur de champignons","Producteur de pleurotes","Producteur de shiitake","Producteur de truffes","Producteur de miel de forêt","Producteur de miel d'acacia","Producteur de pollen","Producteur de propolis","Producteur de gelée royale",
@@ -338,7 +339,6 @@ let selectedMetierValue = "";
 
 countText.textContent = `${metiers.length} métiers & productions disponibles`;
 
-// Génération de la liste initiale
 metiers.forEach(metier => {
   const div = document.createElement('div');
   div.className = 'option';
@@ -347,7 +347,6 @@ metiers.forEach(metier => {
   optionsList.appendChild(div);
 });
 
-// Ouvrir/Fermer le menu déroulant au clic
 display.addEventListener('click', (e) => {
   e.stopPropagation();
   dropdown.classList.toggle('open');
@@ -358,14 +357,12 @@ display.addEventListener('click', (e) => {
   }
 });
 
-// Fermer le menu si on clique en dehors
 document.addEventListener('click', (e) => {
   if (!document.getElementById('metierSelect').contains(e.target)) {
     dropdown.classList.remove('open');
   }
 });
 
-// Filtrage en temps réel dès la saisie (ex: "mécanicien")
 searchInput.addEventListener('input', (e) => {
   filterOptions(e.target.value.trim().toLowerCase());
 });
@@ -385,7 +382,6 @@ function filterOptions(query) {
   noResult.style.display = visibleCount === 0 ? 'block' : 'none';
 }
 
-// Sélection d'un métier dans la liste
 optionsList.addEventListener('click', (e) => {
   if (e.target.classList.contains('option')) {
     selectedMetierValue = e.target.dataset.value;
@@ -397,17 +393,23 @@ optionsList.addEventListener('click', (e) => {
   }
 });
 
+function sanitizeFileSegment(name = "fichier") {
+  return String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "_")
+    .replace(/_+/g, "_");
+}
 
-// --- CONFIGURATION CLOUDINARY & PROGRESSION ---
-function uploadToCloudinaryWithProgress(file, onProgress) {
+// --- CONFIGURATION CLOUDFLARE R2 & PROGRESSION ---
+function uploadToR2WithProgress(file, key, onProgress) {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-    formData.append("folder", "dakproelite_metiers");
+    formData.append("key", key);
+    formData.append("contentType", file.type || "application/octet-stream");
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, true);
+    xhr.open("POST", R2_WORKER_URL, true);
 
     xhr.upload.onprogress = function(event) {
       if (event.lengthComputable) {
@@ -417,20 +419,28 @@ function uploadToCloudinaryWithProgress(file, onProgress) {
     };
 
     xhr.onload = function() {
+      const rawText = xhr.responseText || "";
+      let data;
       try {
-        const data = JSON.parse(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
-          resolve(data.secure_url);
-        } else {
-          reject(new Error(data.error?.message || "Erreur lors de l'upload sur Cloudinary"));
-        }
+        data = JSON.parse(rawText);
       } catch (e) {
-        reject(new Error("Erreur de traitement de la réponse Cloudinary."));
+        reject(new Error(`Réponse non-JSON (${xhr.status}) : ${rawText.slice(0, 140)}`));
+        return;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && data.success !== false && data.url && data.key) {
+        if (onProgress) onProgress(100);
+        resolve({
+          url: data.url,
+          key: data.key
+        });
+      } else {
+        reject(new Error(data.detail || data.error || `Échec lors de l'envoi vers Cloudflare R2 (${xhr.status})`));
       }
     };
 
     xhr.onerror = function() {
-      reject(new Error("Erreur réseau lors du téléchargement vers Cloudinary."));
+      reject(new Error("Erreur réseau lors du téléchargement vers Cloudflare R2."));
     };
 
     xhr.send(formData);
@@ -503,7 +513,7 @@ universalFileInput.addEventListener("change", (e) => {
     }
 });
 
-// Soumission du formulaire (Envoi Cloudinary d'abord, puis enregistrement Firebase)
+// Soumission du formulaire (Envoi Cloudflare R2 d'abord, puis enregistrement Firebase)
 document.getElementById("publicationForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = document.getElementById("btnSubmit");
@@ -521,13 +531,21 @@ document.getElementById("publicationForm").addEventListener("submit", async (e) 
 
   btn.disabled = true;
   status.style.color = "var(--gold)";
-  status.textContent = "⏳ Initialisation de l'envoi sur Cloudinary (0%)...";
+  status.textContent = "⏳ Initialisation de l'envoi sur Cloudflare R2 (0%)...";
 
   try {
-    const finalFileUrl = await uploadToCloudinaryWithProgress(selectedFileObject, (percent) => {
-      status.textContent = `⏳ Téléchargement vers Cloudinary en cours : ${percent}%`;
+    const newRef = push(ref(db, "metiers_publications"));
+    const idMetier = newRef.key;
+    const safeFile = sanitizeFileSegment(selectedFileObject.name || "fichier");
+    const r2Key = `${R2_METIERS_PREFIX}${idMetier}/${safeFile}`;
+
+    const uploadedR2 = await uploadToR2WithProgress(selectedFileObject, r2Key, (percent) => {
+      status.textContent = `⏳ Téléchargement vers Cloudflare R2 en cours : ${percent}%`;
       btn.textContent = `⏳ Envoi ${percent}%`;
     });
+
+    const finalFileUrl = uploadedR2.url;
+    const finalR2Key = uploadedR2.key;
 
     let uploadedImageUrl = "";
     let uploadedVideoUrl = "";
@@ -545,9 +563,6 @@ document.getElementById("publicationForm").addEventListener("submit", async (e) 
     status.textContent = "⏳ Enregistrement des données dans Realtime Database...";
     btn.textContent = "⏳ Enregistrement...";
 
-    const newRef = push(ref(db, "metiers_publications"));
-    const idMetier = newRef.key;
-
     const payload = {
       id: idMetier,
       nom: document.getElementById("nom").value.trim(),
@@ -558,10 +573,12 @@ document.getElementById("publicationForm").addEventListener("submit", async (e) 
       telephone: document.getElementById("telephone").value.trim(),
       whatsapp: document.getElementById("whatsapp").value.trim(),
       description: document.getElementById("description").value.trim(),
-      image: uploadedImageUrl || "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png",
-      images: uploadedImageUrl ? [uploadedImageUrl] : [],
-      video: uploadedVideoUrl || "",
-      document: uploadedDocumentUrl || "",
+      stockage: "r2",
+      r2Bucket: R2_BUCKET,
+      r2Key: finalR2Key,
+      imageUrl: uploadedImageUrl || "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png",
+      videoUrl: uploadedVideoUrl || "",
+      documentUrl: uploadedDocumentUrl || "",
       actif: true,
       createdAt: Date.now()
     };
@@ -569,7 +586,7 @@ document.getElementById("publicationForm").addEventListener("submit", async (e) 
     await set(newRef, payload);
 
     status.style.color = "var(--green)";
-    status.textContent = "✅ Fichier envoyé sur Cloudinary et données enregistrées avec succès !";
+    status.textContent = "✅ Fichier envoyé sur Cloudflare R2 et données enregistrées avec succès !";
     alert("🎉 Profil métier publié avec succès !");
 
     document.getElementById("publicationForm").reset();

@@ -211,10 +211,8 @@ const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
 const R2_BUCKET = "dakproelite-stockage";
-const R2_ENDPOINT = "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com";
-const R2_UPLOAD_URL = "/api/r2/upload";
+const R2_WORKER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev";
 const R2_BANNERS_PREFIX = "bannieres/";
-const R2_ANNONCES_PREFIX = "annonces/";
 
 function sanitizeFileSegment(name = "fichier") {
   return String(name)
@@ -228,12 +226,10 @@ function uploadToR2WithProgress(fileOrBlob, key, contentType, onProgress) {
     const formData = new FormData();
     formData.append("file", fileOrBlob);
     formData.append("key", key);
-    formData.append("bucket", R2_BUCKET);
-    formData.append("endpoint", R2_ENDPOINT);
     formData.append("contentType", contentType || fileOrBlob.type || "application/octet-stream");
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", R2_UPLOAD_URL, true);
+    xhr.open("POST", R2_WORKER_URL, true);
 
     xhr.upload.onprogress = function(event) {
       if (event.lengthComputable && onProgress) {
@@ -243,19 +239,23 @@ function uploadToR2WithProgress(fileOrBlob, key, contentType, onProgress) {
     };
 
     xhr.onload = function() {
+      const rawText = xhr.responseText || "";
+      let data;
       try {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300 && (data.url || data.secure_url)) {
-          if (onProgress) onProgress(100);
-          resolve({
-            url: data.url || data.secure_url,
-            key: data.key || key
-          });
-        } else {
-          reject(new Error(data.error || `Échec lors de l'envoi vers Cloudflare R2 (${xhr.status})`));
-        }
+        data = JSON.parse(rawText);
       } catch (e) {
-        reject(new Error("Erreur de traitement de la réponse Cloudflare R2."));
+        reject(new Error(`Réponse non-JSON (${xhr.status}) : ${rawText.slice(0, 140)}`));
+        return;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300 && data.success !== false && data.url && data.key) {
+        if (onProgress) onProgress(100);
+        resolve({
+          url: data.url,
+          key: data.key
+        });
+      } else {
+        reject(new Error(data.detail || data.error || `Échec lors de l'envoi vers Cloudflare R2 (${xhr.status})`));
       }
     };
 
@@ -339,9 +339,8 @@ document.getElementById("bannerForm").addEventListener("submit", async (e) => {
   try {
     const newRef = push(ref(db, "bannieres"));
     const bannerId = newRef.key;
-    const bannerFolder = `${R2_BANNERS_PREFIX}${bannerId}`;
     const safeFile = sanitizeFileSegment(bannerFileObj.name || "banniere");
-    const mediaR2Key = `${bannerFolder}/${safeFile}`;
+    const mediaR2Key = `${R2_BANNERS_PREFIX}${bannerId}/${safeFile}`;
 
     const uploadedMedia = await uploadToR2WithProgress(
       bannerFileObj,
@@ -354,39 +353,24 @@ document.getElementById("bannerForm").addEventListener("submit", async (e) => {
     );
 
     const finalMediaUrl = uploadedMedia.url;
+    const finalR2Key = uploadedMedia.key;
     const titreText = document.getElementById("bannerTitle").value.trim();
     const descText = document.getElementById("bannerDesc").value.trim();
-    const combinedText = [titreText, descText].filter(Boolean).join("\n\n");
-
-    let texteR2Key = "";
-    let texteUrl = "";
-    if (combinedText.length > 0) {
-      status.textContent = "⏳ Envoi de l'écrit de la bannière vers Cloudflare R2...";
-      texteR2Key = `${bannerFolder}/contenu.txt`;
-      const txtBlob = new Blob([combinedText], { type: "text/plain;charset=utf-8" });
-      const uploadedTxt = await uploadToR2WithProgress(txtBlob, texteR2Key, "text/plain; charset=utf-8");
-      texteUrl = uploadedTxt.url;
-    }
+    const isVideo = bannerFileObj.type.startsWith("video/");
 
     status.textContent = "⏳ Enregistrement dans Realtime Database...";
     btn.textContent = "⏳ Enregistrement...";
-
-    const isVideo = bannerFileObj.type.startsWith("video/");
 
     await set(newRef, {
       id: bannerId,
       titre: titreText,
       description: descText,
-      apercuTexte: combinedText.slice(0, 180),
+      apercuTexte: [titreText, descText].filter(Boolean).join(" — ").slice(0, 160),
       stockage: "r2",
       r2Bucket: R2_BUCKET,
-      r2Key: mediaR2Key,
-      image: isVideo ? "" : finalMediaUrl,
+      r2Key: finalR2Key,
       imageUrl: isVideo ? "" : finalMediaUrl,
-      video: isVideo ? finalMediaUrl : "",
       videoUrl: isVideo ? finalMediaUrl : "",
-      texteR2Key: texteR2Key,
-      texteUrl: texteUrl,
       type: isVideo ? "video" : "image",
       actif: true,
       createdAt: Date.now()
@@ -442,24 +426,12 @@ document.getElementById("announcementForm").addEventListener("submit", async (e)
   try {
     const annTitleVal = document.getElementById("annTitle").value.trim();
     const annTextVal = document.getElementById("annText").value.trim();
-    const fullAnnContent = [annTitleVal, annTextVal].filter(Boolean).join("\n\n");
-    const texteR2Key = `${R2_ANNONCES_PREFIX}faya_buzz/contenu.txt`;
-
-    let texteUrl = "";
-    if (fullAnnContent.length > 0) {
-      status.textContent = "⏳ Envoi de l'annonce vers Cloudflare R2...";
-      const txtBlob = new Blob([fullAnnContent], { type: "text/plain;charset=utf-8" });
-      const uploadedTxt = await uploadToR2WithProgress(txtBlob, texteR2Key, "text/plain; charset=utf-8");
-      texteUrl = uploadedTxt.url;
-    }
 
     await set(ref(db, "annonces/faya_buzz"), {
       titre: annTitleVal,
       texte: annTextVal,
       stockage: "r2",
       r2Bucket: R2_BUCKET,
-      texteR2Key: texteR2Key,
-      texteUrl: texteUrl,
       actif: true,
       updatedAt: Date.now()
     });
