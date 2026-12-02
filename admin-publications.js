@@ -2,6 +2,7 @@
    DAKPRO ÉLITE — admin-publications.js
    MODULE DE PUBLICATION UNIFIÉ AVEC CATÉGORIES VISUELLES (ICÔNE EN HAUT, NOM EN BAS),
    LIENS D'AFFILIATION, COMMISSIONS ET MULTI-VARIANTES ILLIMITÉES
+   STOCKAGE MÉDIAS (IMAGES, VIDÉOS) & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
 ============================================================ */
 
 import {
@@ -549,6 +550,7 @@ export async function init() {
             const r2Key = `${R2_PUBLICATIONS_PREFIX}${batchId}/variantes/${i}_${safeFile}`;
 
             let uploadedUrl = "";
+            let isUploadedToR2 = false;
             try {
                 btnTriggerMultiUpload.textContent = `⏳ Upload variante ${i+1}/${files.length} (0%)...`;
                 statusBox.textContent = `⏳ Envoi de la variante ${i+1}/${files.length} vers Cloudflare R2...`;
@@ -558,8 +560,9 @@ export async function init() {
                     statusBox.textContent = `⏳ Upload variante ${i+1} sur ${files.length} vers R2 : ${percent}%`;
                 });
                 uploadedUrl = uploaded.url;
+                isUploadedToR2 = true;
             } catch (err) {
-                console.warn("Erreur Cloudflare R2 variante :", err);
+                console.warn("Erreur Cloudflare R2 variante (sera réessayé à la publication) :", err);
                 uploadedUrl = URL.createObjectURL(file);
             }
 
@@ -569,7 +572,9 @@ export async function init() {
                 stock: 10,
                 image: uploadedUrl,
                 r2Bucket: R2_BUCKET,
-                r2Key: r2Key
+                r2Key: r2Key,
+                _file: isUploadedToR2 ? null : file,
+                _uploadedToR2: isUploadedToR2
             });
             
             renderVariantCards();
@@ -578,7 +583,7 @@ export async function init() {
         btnTriggerMultiUpload.disabled = false;
         btnTriggerMultiUpload.textContent = "+ 📁 Sélectionner plusieurs photos de variantes";
         multipleVariantFiles.value = "";
-        statusBox.textContent = `✅ ${variantsArray.length} variante(s) chargée(s) avec succès.`;
+        statusBox.textContent = `✅ ${variantsArray.length} variante(s) chargée(s).`;
     });
 
     function renderVariantCards() {
@@ -708,16 +713,46 @@ export async function init() {
                 }
             }
 
-            if (!mainImageUrl && variantsArray.length > 0 && variantsArray[0].image) {
-                mainImageUrl = variantsArray[0].image;
-                mediaR2Key = variantsArray[0].r2Key || mediaR2Key;
+            const cleanedVariants = [];
+            for (let i = 0; i < variantsArray.length; i++) {
+                const v = variantsArray[i];
+                let finalVarUrl = v.image;
+                let finalVarKey = v.r2Key || `${pubFolder}/variantes/${i}_variante.webp`;
+
+                if (!v._uploadedToR2 || String(finalVarUrl || "").startsWith("blob:")) {
+                    if (!v._file) {
+                        throw new Error(`La photo de la variante "${v.couleur}" n'a pas encore été envoyée sur Cloudflare R2.`);
+                    }
+                    const safeVarName = sanitizeFileSegment(v._file.name || `variante_${i}.webp`);
+                    finalVarKey = `${pubFolder}/variantes/${i}_${safeVarName}`;
+                    const uploadedVar = await uploadToR2WithProgress(v._file, finalVarKey, (percent) => {
+                        publishBtn.textContent = `⏳ VARIANTE ${i + 1}/${variantsArray.length} R2 : ${percent}%`;
+                        statusBox.textContent = `⏳ Envoi variante ${i + 1}/${variantsArray.length} vers Cloudflare R2 : ${percent}%`;
+                    });
+                    finalVarUrl = uploadedVar.url;
+                }
+
+                cleanedVariants.push({
+                    couleur: v.couleur,
+                    prix: v.prix ?? null,
+                    stock: v.stock ?? 10,
+                    image: finalVarUrl,
+                    r2Bucket: R2_BUCKET,
+                    r2Key: finalVarKey
+                });
+            }
+
+            if (!mainImageUrl && cleanedVariants.length > 0 && cleanedVariants[0].image) {
+                mainImageUrl = cleanedVariants[0].image;
+                mediaR2Key = cleanedVariants[0].r2Key || mediaR2Key;
             }
 
             const descriptionText = document.getElementById("adminProductDescription").value.trim();
-            const texteR2Key = `${pubFolder}/contenu.txt`;
+            let texteR2Key = "";
             let texteUrl = "";
 
             if (descriptionText.length > 0) {
+                texteR2Key = `${pubFolder}/contenu.txt`;
                 statusBox.textContent = "⏳ Envoi de l'écrit vers Cloudflare R2...";
                 const txtBlob = new Blob([descriptionText], { type: "text/plain;charset=utf-8" });
                 const uploadedTxt = await uploadToR2WithProgress(txtBlob, texteR2Key);
@@ -754,13 +789,14 @@ export async function init() {
                 prixPromo: document.getElementById("adminProductPromoPrice").value ? parseFloat(document.getElementById("adminProductPromoPrice").value) : null,
                 devise: document.getElementById("adminProductCurrency").value || "FCFA",
                 taillesDisponibles: selectedSizesArray,
-                variantes: variantsArray,
+                variantes: cleanedVariants,
                 stockage: "r2",
                 r2Bucket: R2_BUCKET,
                 r2Key: mediaR2Key,
                 image: resolvedMainImage,
                 imageUrl: resolvedMainImage,
                 video: mainVideoUrl,
+                videoUrl: mainVideoUrl,
                 texteR2Key: texteR2Key,
                 texteUrl: texteUrl,
                 description: descriptionText,
@@ -788,7 +824,7 @@ export async function init() {
 
             await set(ref(db, `publications/${prodId}`), payload);
 
-            statusBox.textContent = "✅ PUBLICATION RÉUSSIE À 100% !";
+            statusBox.textContent = "✅ PUBLICATION RÉUSSIE À 100% SUR CLOUDFLARE R2 !";
             alert(`✅ ARTICLE, VARIANTES ET LIENS D'AFFILIATION PUBLIÉS !\n\n🔗 Lien d'affiliation généré :\n${lienAffiliation}\n\n🕒 Publié le : ${fullDateTime}`);
             location.reload();
         } catch (err) {

@@ -223,7 +223,6 @@ function sanitizeFileSegment(name = "fichier") {
     .replace(/_+/g, "_");
 }
 
-// Fonction d'upload vers Cloudflare R2 avec suivi de progression (0% à 100%)
 function uploadToR2WithProgress(fileOrBlob, key, contentType, onProgress) {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
@@ -268,7 +267,6 @@ function uploadToR2WithProgress(fileOrBlob, key, contentType, onProgress) {
   });
 }
 
-// Éléments du DOM pour l'aperçu
 let bannerFileObj = null;
 const bannerInput = document.getElementById("bannerImageFile");
 const fileInfoLabel = document.getElementById("fileInfoLabel");
@@ -276,7 +274,6 @@ const canvas = document.getElementById("imageCanvas");
 const videoPreview = document.getElementById("videoPreview");
 const bannerPreviewText = document.getElementById("bannerPreviewText");
 
-// Gestion de la sélection et de l'aperçu en temps réel
 bannerInput.addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -302,13 +299,13 @@ bannerInput.addEventListener("change", (e) => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "#080b10";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        
+
         let hRatio = canvas.width / img.width;
         let vRatio = canvas.height / img.height;
         let ratio = Math.max(hRatio, vRatio);
         let centerShiftX = (canvas.width - img.width * ratio) / 2;
         let centerShiftY = (canvas.height - img.height * ratio) / 2;
-        
+
         ctx.drawImage(img, 0, 0, img.width, img.height, centerShiftX, centerShiftY, img.width * ratio, img.height * ratio);
         canvas.style.display = "block";
         bannerPreviewText.style.display = "none";
@@ -325,7 +322,6 @@ bannerInput.addEventListener("change", (e) => {
   }
 });
 
-// Soumission du Formulaire Bannière vers Cloudflare R2 + Firebase Realtime Database
 document.getElementById("bannerForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = document.getElementById("btnSubmitBanner");
@@ -401,9 +397,11 @@ document.getElementById("bannerForm").addEventListener("submit", async (e) => {
     alert("🎉 Bannière ajoutée avec succès !");
 
     document.getElementById("bannerForm").reset();
+    bannerInput.value = "";
     fileInfoLabel.textContent = "";
     canvas.style.display = "none";
     videoPreview.style.display = "none";
+    videoPreview.removeAttribute("src");
     bannerPreviewText.style.display = "block";
     bannerPreviewText.textContent = "Aperçu du média sélectionné...";
     bannerFileObj = null;
@@ -418,19 +416,20 @@ document.getElementById("bannerForm").addEventListener("submit", async (e) => {
   }
 });
 
-
-// Charger l'annonce existante au démarrage
 async function loadExistingAnnouncement() {
-  const snap = await get(ref(db, "annonces/faya_buzz"));
-  if (snap.exists()) {
-    const data = snap.val();
-    document.getElementById("annTitle").value = data.titre || "";
-    document.getElementById("annText").value = data.texte || data.text || "";
+  try {
+    const snap = await get(ref(db, "annonces/faya_buzz"));
+    if (snap.exists()) {
+      const data = snap.val();
+      document.getElementById("annTitle").value = data.titre || "";
+      document.getElementById("annText").value = data.texte || data.text || "";
+    }
+  } catch (e) {
+    console.warn("Lecture annonce initiale ignorée :", e);
   }
 }
 loadExistingAnnouncement();
 
-// Soumission Annonce Officielle (écrit vers Cloudflare R2 + métadonnées dans Realtime Database)
 document.getElementById("announcementForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = document.getElementById("btnSubmitAnn");
