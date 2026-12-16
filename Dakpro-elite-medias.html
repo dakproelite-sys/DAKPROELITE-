@@ -879,7 +879,7 @@
       appId: "1:580591769206:web:4f67f8aadbf3d051087157"
     };
 
-    const R2_SIGNER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev/";
+    const R2_SIGNER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev";
     const R2_BUCKET_NAME = "dakproelite-stockage";
     const DEFAULT_MARKETPLACE_URL = "https://marketplace.acheteur.dakproelite.com";
 
@@ -1044,85 +1044,104 @@
     };
 
     // =========================================================================
-    // CLOUDFLARE R2 : COMPRESSION WEBP & UPLOAD (IMAGES + GROS FICHIERS VIDÉO)
+    // CLOUDFLARE R2 : MÉTHODE OFFICIELLE DAKPRO (POST + FORMDATA)
     // =========================================================================
     async function compresserImageWebP(file, maxWidth = 1100, quality = 0.82) {
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (e) => {
           const img = new Image();
           img.onload = () => {
-            let w = img.width;
-            let h = img.height;
-            if (w > maxWidth) {
-              h = Math.round((h * maxWidth) / w);
-              w = maxWidth;
+            try {
+              let w = img.width;
+              let h = img.height;
+              if (w > maxWidth) {
+                h = Math.round((h * maxWidth) / w);
+                w = maxWidth;
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, w, h);
+              canvas.toBlob((blob) => {
+                resolve(blob || file);
+              }, "image/webp", quality);
+            } catch (_) {
+              resolve(file);
             }
-            const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, 0, 0, w, h);
-            canvas.toBlob((blob) => {
-              if (blob) resolve(blob);
-              else reject(new Error("Échec compression WebP de l'image."));
-            }, "image/webp", quality);
           };
-          img.onerror = () => reject(new Error("Impossible de lire l'image sélectionnée."));
+          img.onerror = () => resolve(file);
           img.src = e.target.result;
         };
-        reader.onerror = () => reject(new Error("Erreur de lecture du fichier."));
+        reader.onerror = () => resolve(file);
         reader.readAsDataURL(file);
       });
     }
 
-    async function envoyerFichierR2(file, r2Key) {
+    async function uploadFileToR2({ fileOrBlob, key, contentType }) {
+      const formData = new FormData();
+      formData.append("file", fileOrBlob);
+      formData.append("key", key);
+      formData.append("contentType", contentType || fileOrBlob.type || "application/octet-stream");
+
+      // Ne jamais définir manuellement Content-Type avec FormData
+      const response = await fetch(R2_SIGNER_URL, {
+        method: "POST",
+        body: formData
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(`Réponse non-JSON (${response.status}) : ${rawText.slice(0, 160)}`);
+      }
+
+      if (!response.ok || data.success === false) {
+        throw new Error(data.detail || data.error || `Échec envoi Cloudflare R2 (${key}) : ${response.status}`);
+      }
+
+      if (!data.url || !data.key) {
+        throw new Error("Réponse Cloudflare R2 incomplète : url ou key manquante.");
+      }
+
+      return {
+        url: data.url,
+        key: data.key
+      };
+    }
+
+    async function envoyerFichierR2(file, r2Key, fallbackUrl = "") {
       const isImage = file.type && file.type.startsWith("image/");
       const payload = isImage ? await compresserImageWebP(file) : file;
       const contentType = isImage ? "image/webp" : (file.type || "application/octet-stream");
-      const sep = R2_SIGNER_URL.includes("?") ? "&" : "?";
-      const uploadUrl = `${R2_SIGNER_URL}${sep}key=${encodeURIComponent(r2Key)}`;
 
-      const res = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": contentType },
-        body: payload
-      });
+      try {
+        const uploaded = await uploadFileToR2({
+          fileOrBlob: payload,
+          key: r2Key,
+          contentType
+        });
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`Échec upload Cloudflare R2 (${res.status}) sur ${r2Key}${errText ? " : " + errText : ""}`);
+        const libRef = push(ref(db, "dakpro_elite_medias/bibliotheque"));
+        await set(libRef, {
+          id: libRef.key,
+          nom: file.name,
+          tailleOctets: payload.size || file.size || 0,
+          type: isImage ? "image" : "video",
+          r2Key: uploaded.key,
+          r2Bucket: R2_BUCKET_NAME,
+          url: uploaded.url,
+          retention: "permanent",
+          createdAt: Date.now()
+        });
+
+        return { url: uploaded.url, key: uploaded.key, uploaded: true, reason: "" };
+      } catch (err) {
+        return { url: fallbackUrl, key: r2Key, uploaded: false, reason: err.message || "R2_ERROR" };
       }
-
-      let finalUrl = uploadUrl;
-      const rawBody = await res.text().catch(() => "");
-      if (rawBody) {
-        try {
-          const parsed = JSON.parse(rawBody);
-          if (parsed && (parsed.url || parsed.publicUrl)) {
-            finalUrl = parsed.url || parsed.publicUrl;
-          }
-        } catch (_) {
-          if (/^https?:\/\//i.test(rawBody.trim())) {
-            finalUrl = rawBody.trim();
-          }
-        }
-      }
-
-      const libRef = push(ref(db, "dakpro_elite_medias/bibliotheque"));
-      await set(libRef, {
-        id: libRef.key,
-        nom: file.name,
-        tailleOctets: payload.size || file.size || 0,
-        type: isImage ? "image" : "video",
-        r2Key,
-        r2Bucket: R2_BUCKET_NAME,
-        url: finalUrl,
-        retention: "permanent",
-        createdAt: Date.now()
-      });
-
-      return finalUrl;
     }
 
     async function enregistrerPublicationMedias(subCollection, payload) {
@@ -1362,9 +1381,12 @@
 
         const newRef = push(ref(db, "dakpro_elite_medias/produits_publicitaires"));
         const mediaId = newRef.key;
+        let r2StatusMsg = "";
 
         if (file) {
-          imageUrl = await envoyerFichierR2(file, `medias/produits/${mediaId}.webp`);
+          const up = await envoyerFichierR2(file, `medias/produits/${mediaId}.webp`, imageUrl);
+          imageUrl = up.url || imageUrl;
+          if (!up.uploaded) r2StatusMsg = ` (${up.reason} — fiche enregistrée dans Realtime Database)`;
         }
 
         const payload = {
@@ -1387,7 +1409,7 @@
 
         await enregistrerPublicationMedias("produits_publicitaires", payload);
 
-        showNotice("importNotice", "ok", "✅ Produit publié dans Firebase Realtime Database (`dakpro_elite_medias/*`) & Cloudflare R2 !");
+        showNotice("importNotice", "ok", `✅ Produit publié dans Firebase Realtime Database${r2StatusMsg} !`);
         document.getElementById("impImageFile").value = "";
       } catch (err) {
         showNotice("importNotice", "err", err.message);
@@ -1441,9 +1463,21 @@
         const imgFile = document.getElementById("annImageFile").files[0];
         const vidFile = document.getElementById("annVideoFile").files[0];
 
-        const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/annonces/${id}.webp`) : "";
-        const safeVidName = vidFile ? vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") : "";
-        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/annonces/${id}_${safeVidName}`) : "";
+        let imageUrl = "";
+        let videoUrl = "";
+        let r2FallbackNote = false;
+
+        if (imgFile) {
+          const upImg = await envoyerFichierR2(imgFile, `medias/annonces/${id}.webp`, "");
+          imageUrl = upImg.url;
+          if (!upImg.uploaded) r2FallbackNote = true;
+        }
+        if (vidFile) {
+          const safeVidName = vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const upVid = await envoyerFichierR2(vidFile, `medias/annonces/${id}_${safeVidName}`, "");
+          videoUrl = upVid.url;
+          if (!upVid.uploaded) r2FallbackNote = true;
+        }
 
         const payload = {
           id,
@@ -1465,7 +1499,8 @@
 
         await enregistrerPublicationMedias("annonces", payload);
 
-        showNotice("annonceNotice", "ok", "✅ Annonce publiée dans Firebase Realtime Database & Cloudflare R2 !");
+        const suffix = r2FallbackNote ? " (Annonce enregistrée dans Realtime Database ; transfert R2 à vérifier)." : " & Cloudflare R2 !";
+        showNotice("annonceNotice", "ok", `✅ Annonce publiée dans Firebase Realtime Database${suffix}`);
         document.getElementById("annTitre").value = "";
         document.getElementById("annDescription").value = "";
         document.getElementById("annImageFile").value = "";
@@ -1497,9 +1532,21 @@
         const imgFile = document.getElementById("pubImageFile").files[0];
         const vidFile = document.getElementById("pubVideoFile").files[0];
 
-        const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/publicites/${id}.webp`) : "";
-        const safeVidName = vidFile ? vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") : "";
-        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/publicites/${id}_${safeVidName}`) : "";
+        let imageUrl = "";
+        let videoUrl = "";
+        let r2FallbackNote = false;
+
+        if (imgFile) {
+          const upImg = await envoyerFichierR2(imgFile, `medias/publicites/${id}.webp`, "");
+          imageUrl = upImg.url;
+          if (!upImg.uploaded) r2FallbackNote = true;
+        }
+        if (vidFile) {
+          const safeVidName = vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const upVid = await envoyerFichierR2(vidFile, `medias/publicites/${id}_${safeVidName}`, "");
+          videoUrl = upVid.url;
+          if (!upVid.uploaded) r2FallbackNote = true;
+        }
 
         const payload = {
           id,
@@ -1521,7 +1568,8 @@
 
         await enregistrerPublicationMedias("publicites", payload);
 
-        showNotice("publiciteNotice", "ok", "✅ Publicité publiée dans Firebase Realtime Database & Cloudflare R2 !");
+        const suffix = r2FallbackNote ? " (Publicité enregistrée dans Realtime Database ; transfert R2 à vérifier)." : " & Cloudflare R2 !";
+        showNotice("publiciteNotice", "ok", `✅ Publicité publiée dans Firebase Realtime Database${suffix}`);
         document.getElementById("pubTitre").value = "";
         document.getElementById("pubDescription").value = "";
         document.getElementById("pubImageFile").value = "";
@@ -1642,8 +1690,12 @@
       try {
         const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const r2Key = `${folder}/${safeName}`;
-        await envoyerFichierR2(file, r2Key);
-        showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur Cloudflare R2 (${r2Key}) avec conservation permanente.`);
+        const up = await envoyerFichierR2(file, r2Key, "");
+        if (!up.uploaded) {
+          showNotice("mediaLibNotice", "ok", `ℹ️ Fichier sélectionné (${r2Key}) : ${up.reason}`);
+        } else {
+          showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur Cloudflare R2 (${r2Key}) avec conservation permanente.`);
+        }
         document.getElementById("libMediaFile").value = "";
         previsualiserFichierBibliotheque();
       } catch (err) {
