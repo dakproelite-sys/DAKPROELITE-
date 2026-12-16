@@ -277,6 +277,36 @@
     }
     input:focus, select:focus, textarea:focus { border-color: var(--gold); }
 
+    /* APERÇUS IMAGE & VIDÉO */
+    .preview-box {
+      margin-top: 8px;
+      background: var(--bg-input);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .preview-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .preview-img {
+      display: none;
+      width: 100%;
+      max-height: 190px;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #14141c;
+    }
+    .preview-video {
+      display: none;
+      width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      background: #000;
+    }
+
     .item-row {
       display: flex;
       justify-content: space-between;
@@ -379,6 +409,7 @@
       <span style="font-size:12px; color:var(--muted);" id="topDbPath">DB: dakpro_elite_medias/* • R2: dakproelite-stockage</span>
     </div>
     <div class="topbar-actions">
+      <button type="button" class="btn btn-outline btn-sm" id="btnCopierPageCode" onclick="copierCodePage()">📋 Copier</button>
       <a href="catalogue-medias.html" class="btn btn-outline btn-sm">🗂️ Catalogue Médias</a>
       <a href="https://marketplace.acheteur.dakproelite.com" target="_blank" rel="noopener" class="btn btn-gold btn-sm">🛍️ Marketplace Acheteur</a>
     </div>
@@ -519,8 +550,12 @@
           </div>
           <div class="form-group">
             <label>Image R2 (URL existante ou nouveau fichier WebP envoyé sur Cloudflare R2)</label>
-            <input type="text" id="impImageUrl" style="margin-bottom:6px;">
-            <input type="file" id="impImageFile" accept="image/*">
+            <input type="text" id="impImageUrl" style="margin-bottom:6px;" oninput="mettreAJourApercuImage('impImageUrl', 'impPreviewImg')">
+            <input type="file" id="impImageFile" accept="image/*" onchange="previsualiserFichierImage('impImageFile', 'impPreviewImg')">
+            <div class="preview-box">
+              <div class="preview-label">Aperçu image produit :</div>
+              <img id="impPreviewImg" class="preview-img" alt="Aperçu image produit">
+            </div>
           </div>
           <div class="form-group">
             <label>Accroche / Description publicitaire</label>
@@ -578,11 +613,19 @@
           <div class="grid-2">
             <div class="form-group">
               <label>Image de l'annonce (Upload R2 WebP)</label>
-              <input type="file" id="annImageFile" accept="image/*">
+              <input type="file" id="annImageFile" accept="image/*" onchange="previsualiserFichierImage('annImageFile', 'annPreviewImg')">
+              <div class="preview-box">
+                <div class="preview-label">Aperçu image annonce :</div>
+                <img id="annPreviewImg" class="preview-img" alt="Aperçu image annonce">
+              </div>
             </div>
             <div class="form-group">
-              <label>Vidéo de l'annonce (Upload R2 — optionnel)</label>
-              <input type="file" id="annVideoFile" accept="video/*">
+              <label>Vidéo de l'annonce (Upload R2 — gros fichiers supportés)</label>
+              <input type="file" id="annVideoFile" accept="video/*" onchange="previsualiserFichierVideo('annVideoFile', 'annPreviewVideo')">
+              <div class="preview-box">
+                <div class="preview-label">Aperçu vidéo annonce :</div>
+                <video id="annPreviewVideo" class="preview-video" controls muted playsinline></video>
+              </div>
             </div>
           </div>
 
@@ -639,11 +682,19 @@
           <div class="grid-2">
             <div class="form-group">
               <label>Fichier Image (compressé WebP vers R2)</label>
-              <input type="file" id="pubImageFile" accept="image/*">
+              <input type="file" id="pubImageFile" accept="image/*" onchange="previsualiserFichierImage('pubImageFile', 'pubPreviewImg')">
+              <div class="preview-box">
+                <div class="preview-label">Aperçu image publicité :</div>
+                <img id="pubPreviewImg" class="preview-img" alt="Aperçu image publicité">
+              </div>
             </div>
             <div class="form-group">
-              <label>Fichier Vidéo (envoyé vers R2)</label>
-              <input type="file" id="pubVideoFile" accept="video/*">
+              <label>Fichier Vidéo (envoyé vers R2 — gros fichiers supportés)</label>
+              <input type="file" id="pubVideoFile" accept="video/*" onchange="previsualiserFichierVideo('pubVideoFile', 'pubPreviewVideo')">
+              <div class="preview-box">
+                <div class="preview-label">Aperçu vidéo publicité :</div>
+                <video id="pubPreviewVideo" class="preview-video" controls muted playsinline></video>
+              </div>
             </div>
           </div>
 
@@ -664,14 +715,18 @@
         <div class="card">
           <div class="card-header">
             <div class="card-title">🗂️ Mes publications (`dakpro_elite_medias/publications`)</div>
-            <select id="filterMediaType" style="max-width:220px;" onchange="rendreMesPublications()">
-              <option value="all">Tous les contenus</option>
-              <option value="produit_publicitaire">Produits publicitaires</option>
-              <option value="annonce">Annonces</option>
-              <option value="publicite">Publicités</option>
-            </select>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <select id="filterMediaType" style="max-width:220px;" onchange="rendreMesPublications()">
+                <option value="all">Tous les contenus</option>
+                <option value="produit_publicitaire">Produits publicitaires</option>
+                <option value="annonce">Annonces</option>
+                <option value="publicite">Publicités</option>
+              </select>
+              <button class="btn btn-red btn-sm" onclick="supprimerToutesLesPublications()">🗑️ Tout supprimer (RTDB)</button>
+            </div>
           </div>
           <div id="allMediasPubsList"></div>
+          <div id="pubsNotice" class="notice"></div>
         </div>
       </section>
 
@@ -682,7 +737,12 @@
           <div class="grid-2">
             <div class="form-group">
               <label>Importer une image (auto-compressée en WebP) ou une vidéo vers R2</label>
-              <input type="file" id="libMediaFile" accept="image/*,video/*">
+              <input type="file" id="libMediaFile" accept="image/*,video/*" onchange="previsualiserFichierBibliotheque()">
+              <div class="preview-box">
+                <div class="preview-label">Aperçu du fichier sélectionné :</div>
+                <img id="libPreviewImg" class="preview-img" alt="Aperçu image bibliothèque">
+                <video id="libPreviewVideo" class="preview-video" controls muted playsinline></video>
+              </div>
             </div>
             <div class="form-group">
               <label>Dossier logique R2</label>
@@ -841,6 +901,8 @@
       retention: "permanent"
     };
 
+    const objectUrlByTarget = new Map();
+
     const todayInput = document.getElementById("annDate");
     if (todayInput) todayInput.value = new Date().toISOString().split("T")[0];
 
@@ -860,6 +922,110 @@
         .replace(/"/g, "&quot;");
     }
 
+    function subCollectionForType(type) {
+      if (type === "annonce") return "annonces";
+      if (type === "publicite") return "publicites";
+      return "produits_publicitaires";
+    }
+
+    // =========================================================================
+    // APERÇUS EN DIRECT (IMAGES & VIDÉOS) + BOUTON COPIER
+    // =========================================================================
+    function setObjectPreview(targetId, file) {
+      const prev = objectUrlByTarget.get(targetId);
+      if (prev) {
+        URL.revokeObjectURL(prev);
+        objectUrlByTarget.delete(targetId);
+      }
+      if (!file) return null;
+      const url = URL.createObjectURL(file);
+      objectUrlByTarget.set(targetId, url);
+      return url;
+    }
+
+    window.previsualiserFichierImage = function (inputId, imgId) {
+      const file = document.getElementById(inputId)?.files?.[0];
+      const img = document.getElementById(imgId);
+      if (!img) return;
+      if (!file) {
+        setObjectPreview(imgId, null);
+        img.style.display = "none";
+        img.removeAttribute("src");
+        return;
+      }
+      const url = setObjectPreview(imgId, file);
+      img.src = url;
+      img.style.display = "block";
+    };
+
+    window.mettreAJourApercuImage = function (inputId, imgId) {
+      const val = (document.getElementById(inputId)?.value || "").trim();
+      const img = document.getElementById(imgId);
+      if (!img) return;
+      if (!val) {
+        img.style.display = "none";
+        img.removeAttribute("src");
+        return;
+      }
+      img.src = val;
+      img.style.display = "block";
+    };
+
+    window.previsualiserFichierVideo = function (inputId, videoId) {
+      const file = document.getElementById(inputId)?.files?.[0];
+      const video = document.getElementById(videoId);
+      if (!video) return;
+      if (!file) {
+        setObjectPreview(videoId, null);
+        video.pause();
+        video.style.display = "none";
+        video.removeAttribute("src");
+        return;
+      }
+      const url = setObjectPreview(videoId, file);
+      video.src = url;
+      video.style.display = "block";
+      video.load();
+    };
+
+    window.previsualiserFichierBibliotheque = function () {
+      const file = document.getElementById("libMediaFile")?.files?.[0];
+      const img = document.getElementById("libPreviewImg");
+      const video = document.getElementById("libPreviewVideo");
+      if (!img || !video) return;
+
+      img.style.display = "none";
+      video.style.display = "none";
+      video.pause();
+      setObjectPreview("libLibPreview", null);
+
+      if (!file) return;
+      const url = setObjectPreview("libLibPreview", file);
+      if (file.type && file.type.startsWith("video/")) {
+        video.src = url;
+        video.style.display = "block";
+        video.load();
+      } else {
+        img.src = url;
+        img.style.display = "block";
+      }
+    };
+
+    window.copierCodePage = async function () {
+      const btn = document.getElementById("btnCopierPageCode");
+      const fullHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      try {
+        await navigator.clipboard.writeText(fullHtml);
+        if (btn) {
+          const old = btn.innerText;
+          btn.innerText = "✅ Copié !";
+          setTimeout(() => { btn.innerText = old; }, 1600);
+        }
+      } catch (e) {
+        prompt("Copiez le code de Dakpro-elite-medias.html :", fullHtml);
+      }
+    };
+
     // =========================================================================
     // NAVIGATION PANNEAUX
     // =========================================================================
@@ -878,7 +1044,7 @@
     };
 
     // =========================================================================
-    // CLOUDFLARE R2 : COMPRESSION WEBP & UPLOAD
+    // CLOUDFLARE R2 : COMPRESSION WEBP & UPLOAD (IMAGES + GROS FICHIERS VIDÉO)
     // =========================================================================
     async function compresserImageWebP(file, maxWidth = 1100, quality = 0.82) {
       return new Promise((resolve, reject) => {
@@ -915,9 +1081,9 @@
       const payload = isImage ? await compresserImageWebP(file) : file;
       const contentType = isImage ? "image/webp" : (file.type || "application/octet-stream");
       const sep = R2_SIGNER_URL.includes("?") ? "&" : "?";
-      const url = `${R2_SIGNER_URL}${sep}key=${encodeURIComponent(r2Key)}`;
+      const uploadUrl = `${R2_SIGNER_URL}${sep}key=${encodeURIComponent(r2Key)}`;
 
-      const res = await fetch(url, {
+      const res = await fetch(uploadUrl, {
         method: "PUT",
         headers: { "Content-Type": contentType },
         body: payload
@@ -928,19 +1094,35 @@
         throw new Error(`Échec upload Cloudflare R2 (${res.status}) sur ${r2Key}${errText ? " : " + errText : ""}`);
       }
 
+      let finalUrl = uploadUrl;
+      const rawBody = await res.text().catch(() => "");
+      if (rawBody) {
+        try {
+          const parsed = JSON.parse(rawBody);
+          if (parsed && (parsed.url || parsed.publicUrl)) {
+            finalUrl = parsed.url || parsed.publicUrl;
+          }
+        } catch (_) {
+          if (/^https?:\/\//i.test(rawBody.trim())) {
+            finalUrl = rawBody.trim();
+          }
+        }
+      }
+
       const libRef = push(ref(db, "dakpro_elite_medias/bibliotheque"));
       await set(libRef, {
         id: libRef.key,
         nom: file.name,
+        tailleOctets: payload.size || file.size || 0,
         type: isImage ? "image" : "video",
         r2Key,
         r2Bucket: R2_BUCKET_NAME,
-        url,
+        url: finalUrl,
         retention: "permanent",
         createdAt: Date.now()
       });
 
-      return url;
+      return finalUrl;
     }
 
     async function enregistrerPublicationMedias(subCollection, payload) {
@@ -1160,7 +1342,9 @@
       document.getElementById("impPrix").value = prod.prix || 0;
       document.getElementById("impCtaLabel").value = "Acheter";
       document.getElementById("impDestUrl").value = `${settingsObj.marketplaceUrl || DEFAULT_MARKETPLACE_URL}/?produit=${prod.id}`;
-      document.getElementById("impImageUrl").value = prod.image || prod.imageUrl || "";
+      const imgUrl = prod.image || prod.imageUrl || "";
+      document.getElementById("impImageUrl").value = imgUrl;
+      mettreAJourApercuImage("impImageUrl", "impPreviewImg");
       document.getElementById("impDescription").value = prod.apercuTexte || `${prod.titre || prod.nom} disponible sur DAKPRO ÉLITE Marketplace.`;
       document.getElementById("importEditorCard").scrollIntoView({ behavior: "smooth" });
     };
@@ -1203,7 +1387,7 @@
 
         await enregistrerPublicationMedias("produits_publicitaires", payload);
 
-        showNotice("importNotice", "ok", "✅ Produit publié dans Firebase Realtime Database (`dakpro_elite_medias/publications`) & Cloudflare R2 !");
+        showNotice("importNotice", "ok", "✅ Produit publié dans Firebase Realtime Database (`dakpro_elite_medias/*`) & Cloudflare R2 !");
         document.getElementById("impImageFile").value = "";
       } catch (err) {
         showNotice("importNotice", "err", err.message);
@@ -1229,7 +1413,7 @@
           </div>
           <div style="display:flex; gap:8px;">
             <a href="${escapeHtml(p.lienDestination)}" target="_blank" rel="noopener" class="btn btn-gold btn-sm">${escapeHtml(p.ctaLabel || "Acheter")}</a>
-            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('produits_publicitaires', '${escapeJsAttr(p.id)}')">Supprimer</button>
+            <button class="btn btn-red btn-sm" onclick="supprimerPublicationDefinitivement('${escapeJsAttr(p.id)}', 'produit_publicitaire')">Supprimer définitivement</button>
           </div>
         </div>
       `).join("");
@@ -1258,7 +1442,8 @@
         const vidFile = document.getElementById("annVideoFile").files[0];
 
         const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/annonces/${id}.webp`) : "";
-        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/annonces/${id}_${vidFile.name}`) : "";
+        const safeVidName = vidFile ? vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") : "";
+        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/annonces/${id}_${safeVidName}`) : "";
 
         const payload = {
           id,
@@ -1285,6 +1470,8 @@
         document.getElementById("annDescription").value = "";
         document.getElementById("annImageFile").value = "";
         document.getElementById("annVideoFile").value = "";
+        previsualiserFichierImage("annImageFile", "annPreviewImg");
+        previsualiserFichierVideo("annVideoFile", "annPreviewVideo");
       } catch (err) {
         showNotice("annonceNotice", "err", err.message);
       } finally {
@@ -1311,7 +1498,8 @@
         const vidFile = document.getElementById("pubVideoFile").files[0];
 
         const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/publicites/${id}.webp`) : "";
-        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/publicites/${id}_${vidFile.name}`) : "";
+        const safeVidName = vidFile ? vidFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") : "";
+        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/publicites/${id}_${safeVidName}`) : "";
 
         const payload = {
           id,
@@ -1338,6 +1526,8 @@
         document.getElementById("pubDescription").value = "";
         document.getElementById("pubImageFile").value = "";
         document.getElementById("pubVideoFile").value = "";
+        previsualiserFichierImage("pubImageFile", "pubPreviewImg");
+        previsualiserFichierVideo("pubVideoFile", "pubPreviewVideo");
       } catch (err) {
         showNotice("publiciteNotice", "err", err.message);
       } finally {
@@ -1346,8 +1536,62 @@
     };
 
     // =========================================================================
-    // MES PUBLICATIONS & BIBLIOTHÈQUE MÉDIAS R2
+    // SUPPRESSION DÉFINITIVE DANS REALTIME DATABASE & MES PUBLICATIONS
     // =========================================================================
+    window.supprimerPublicationDefinitivement = async function (id, knownType = "") {
+      if (!id) return;
+      const found = mediaPubsList.find(item => item.id === id);
+      const pubType = knownType || found?.type || "";
+      const label = found?.titre ? `« ${found.titre} »` : `l'élément ${id}`;
+
+      if (!confirm(`Supprimer définitivement ${label} de Firebase Realtime Database (publications, sous-collection et statistiques) ?`)) {
+        return;
+      }
+
+      try {
+        const updates = {
+          [`dakpro_elite_medias/publications/${id}`]: null,
+          [`dakpro_elite_medias/statistiques/${id}`]: null
+        };
+
+        if (pubType) {
+          updates[`dakpro_elite_medias/${subCollectionForType(pubType)}/${id}`] = null;
+        } else {
+          updates[`dakpro_elite_medias/publicites/${id}`] = null;
+          updates[`dakpro_elite_medias/annonces/${id}`] = null;
+          updates[`dakpro_elite_medias/produits_publicitaires/${id}`] = null;
+        }
+
+        await update(ref(db), updates);
+        showNotice("pubsNotice", "ok", `🗑️ Publication ${label} supprimée définitivement de Realtime Database.`);
+      } catch (err) {
+        showNotice("pubsNotice", "err", `Erreur de suppression : ${err.message}`);
+      }
+    };
+
+    window.supprimerToutesLesPublications = async function () {
+      if (!mediaPubsList.length) {
+        showNotice("pubsNotice", "err", "Aucune publication à supprimer.");
+        return;
+      }
+      if (!confirm("⚠️ ATTENTION : Voulez-vous supprimer DÉFINITIVEMENT toutes les publications, annonces, produits publicitaires et statistiques de Firebase Realtime Database ?")) {
+        return;
+      }
+
+      try {
+        await update(ref(db), {
+          "dakpro_elite_medias/publications": null,
+          "dakpro_elite_medias/publicites": null,
+          "dakpro_elite_medias/annonces": null,
+          "dakpro_elite_medias/produits_publicitaires": null,
+          "dakpro_elite_medias/statistiques": null
+        });
+        showNotice("pubsNotice", "ok", "🗑️ Toutes les publications ont été supprimées définitivement de Realtime Database.");
+      } catch (err) {
+        showNotice("pubsNotice", "err", `Erreur lors de la suppression globale : ${err.message}`);
+      }
+    };
+
     window.rendreMesPublications = function () {
       const filter = document.getElementById("filterMediaType")?.value || "all";
       const container = document.getElementById("allMediasPubsList");
@@ -1367,12 +1611,12 @@
               <div style="font-size:12px; color:var(--muted);">Lien : ${escapeHtml(item.lienDestination || DEFAULT_MARKETPLACE_URL)}</div>
             </div>
           </div>
-          <div style="display:flex; gap:8px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="media.html?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">👁️ Voir fiche</a>
             <button class="btn btn-outline btn-sm" onclick="basculerStatutPublication('${escapeJsAttr(item.id)}', '${escapeJsAttr(item.statut || "actif")}')">
               ${item.statut === "actif" ? "Masquer" : "Activer"}
             </button>
-            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('publications', '${escapeJsAttr(item.id)}')">Supprimer</button>
+            <button class="btn btn-red btn-sm" onclick="supprimerPublicationDefinitivement('${escapeJsAttr(item.id)}', '${escapeJsAttr(item.type || "")}')">🗑️ Supprimer définitivement</button>
           </div>
         </div>
       `).join("");
@@ -1383,14 +1627,9 @@
       await update(ref(db, `dakpro_elite_medias/publications/${id}`), { statut: next, actif: next === "actif" });
     };
 
-    window.supprimerElementMedias = async function (collectionName, id) {
-      if (!confirm("Supprimer cet élément de Firebase Realtime Database ?")) return;
-      await remove(ref(db, `dakpro_elite_medias/${collectionName}/${id}`));
-      if (collectionName !== "publications") {
-        await remove(ref(db, `dakpro_elite_medias/publications/${id}`));
-      }
-    };
-
+    // =========================================================================
+    // BIBLIOTHÈQUE MÉDIAS R2
+    // =========================================================================
     window.uploaderFichierBibliotheque = async function () {
       const file = document.getElementById("libMediaFile").files[0];
       const folder = document.getElementById("libMediaFolder").value;
@@ -1406,6 +1645,7 @@
         await envoyerFichierR2(file, r2Key);
         showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur Cloudflare R2 (${r2Key}) avec conservation permanente.`);
         document.getElementById("libMediaFile").value = "";
+        previsualiserFichierBibliotheque();
       } catch (err) {
         showNotice("mediaLibNotice", "err", err.message);
       } finally {
@@ -1479,10 +1719,15 @@
             <strong>${escapeHtml(c.nom)}</strong> <span class="badge b-amber">${Number(c.budgetQuotidienFcfa || 0).toLocaleString("fr-FR")} FCFA / j</span>
             <div style="font-size:12px; color:var(--muted);">URL : ${escapeHtml(c.urlCible)} • Clics : ${Number(c.clics || 0)} • Conversions : ${Number(c.conversions || 0)}</div>
           </div>
-          <button class="btn btn-red btn-sm" onclick="remove(ref(db, 'dakpro_elite_medias/campagnes/${escapeJsAttr(c.id)}'))">Supprimer</button>
+          <button class="btn btn-red btn-sm" onclick="supprimerCampagneAds('${escapeJsAttr(c.id)}')">Supprimer</button>
         </div>
       `).join("");
     }
+
+    window.supprimerCampagneAds = async function (id) {
+      if (!id) return;
+      await remove(ref(db, `dakpro_elite_medias/campagnes/${id}`));
+    };
 
     function remplirSelectSeo() {
       const select = document.getElementById("seoPubSelect");
