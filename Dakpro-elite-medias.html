@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DAKPRO ÉLITE MÉDIAS — Centre Publicitaire Google & Marketplace</title>
+  <title>DAKPRO ÉLITE MÉDIAS — Centre Publicitaire Google &amp; Marketplace</title>
   <style>
     :root {
       --bg-main: #09090d;
@@ -379,7 +379,7 @@
       <span style="font-size:12px; color:var(--muted);" id="topDbPath">DB: dakpro_elite_medias/* • R2: dakproelite-stockage</span>
     </div>
     <div class="topbar-actions">
-      <a href="admin-fournisseurs.html" class="btn btn-outline btn-sm">← Fournisseurs &amp; Publications</a>
+      <a href="catalogue-medias.html" class="btn btn-outline btn-sm">🗂️ Catalogue Médias</a>
       <a href="https://marketplace.acheteur.dakproelite.com" target="_blank" rel="noopener" class="btn btn-gold btn-sm">🛍️ Marketplace Acheteur</a>
     </div>
   </header>
@@ -491,7 +491,7 @@
             <input type="text" id="importSearchInput" placeholder="Rechercher un produit Marketplace..." style="max-width:280px;" oninput="rendreProduitsSource()">
           </div>
           <p style="color:var(--muted); font-size:13px; margin-bottom:14px;">
-            Sélectionnez un produit déjà présent dans <code>publications</code>, récupérez son image R2, personnalisez son titre/accroche publicitaire et ajoutez-le en produit publicitaire avec bouton <strong>Acheter</strong> vers <code>https://marketplace.acheteur.dakproelite.com</code>.
+            Sélectionnez un produit déjà présent dans <code>publications</code>, récupérez ou envoyez son image vers <strong>Cloudflare R2</strong>, personnalisez son titre/accroche et publiez-le dans <code>dakpro_elite_medias/publications</code> avec bouton <strong>Acheter</strong> vers <code>https://marketplace.acheteur.dakproelite.com</code>.
           </p>
           <div id="sourceProductsContainer"></div>
         </div>
@@ -518,7 +518,7 @@
             </div>
           </div>
           <div class="form-group">
-            <label>Image R2 (conservée ou remplacée par un nouveau fichier WebP R2)</label>
+            <label>Image R2 (URL existante ou nouveau fichier WebP envoyé sur Cloudflare R2)</label>
             <input type="text" id="impImageUrl" style="margin-bottom:6px;">
             <input type="file" id="impImageFile" accept="image/*">
           </div>
@@ -527,7 +527,7 @@
             <textarea id="impDescription" rows="2"></textarea>
           </div>
           <button class="btn btn-green" id="btnSaveImportedProd" onclick="validerImportProduitPublicitaire()">
-            🚀 Publier en Produit Publicitaire
+            🚀 Publier en Produit Publicitaire (Firebase + R2)
           </button>
           <div id="importNotice" class="notice"></div>
         </div>
@@ -544,7 +544,7 @@
       <!-- 4. CRÉER UNE ANNONCE -->
       <section id="p-annonce" class="panel">
         <div class="card">
-          <div class="card-title">📢 Créer et publier une Annonce Commerciale</div>
+          <div class="card-title">📢 Créer et publier une Annonce Commerciale (Firebase + Cloudflare R2)</div>
           <div class="grid-2">
             <div class="form-group">
               <label>Titre de l'annonce *</label>
@@ -592,7 +592,7 @@
           </div>
 
           <button class="btn btn-blue" id="btnPublishAnnonce" onclick="publierAnnonce()">
-            📢 Enregistrer &amp; Publier l'annonce
+            📢 Enregistrer &amp; Publier l'annonce (Firebase + R2)
           </button>
           <div id="annonceNotice" class="notice"></div>
         </div>
@@ -601,7 +601,7 @@
       <!-- 5. CRÉER UNE PUBLICITÉ -->
       <section id="p-publicite" class="panel">
         <div class="card">
-          <div class="card-title">🎯 Créer une Publicité (Image ou Vidéo)</div>
+          <div class="card-title">🎯 Créer une Publicité — Image ou Vidéo (Firebase + Cloudflare R2)</div>
           <div class="grid-3">
             <div class="form-group">
               <label>Titre de la publicité *</label>
@@ -653,7 +653,7 @@
           </div>
 
           <button class="btn btn-gold" id="btnPublishPub" onclick="publierPublicite()">
-            🎯 Publier la publicité
+            🎯 Publier la publicité (Firebase + R2)
           </button>
           <div id="publiciteNotice" class="notice"></div>
         </div>
@@ -841,9 +841,24 @@
       retention: "permanent"
     };
 
-    // Initialiser date du jour pour l'annonce
     const todayInput = document.getElementById("annDate");
     if (todayInput) todayInput.value = new Date().toISOString().split("T")[0];
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function escapeJsAttr(value) {
+      return String(value ?? "")
+        .replace(/\\/g, "\\\\")
+        .replace(/'/g, "\\'")
+        .replace(/"/g, "&quot;");
+    }
 
     // =========================================================================
     // NAVIGATION PANNEAUX
@@ -884,13 +899,13 @@
             ctx.drawImage(img, 0, 0, w, h);
             canvas.toBlob((blob) => {
               if (blob) resolve(blob);
-              else reject(new Error("Échec compression WebP"));
+              else reject(new Error("Échec compression WebP de l'image."));
             }, "image/webp", quality);
           };
-          img.onerror = reject;
+          img.onerror = () => reject(new Error("Impossible de lire l'image sélectionnée."));
           img.src = e.target.result;
         };
-        reader.onerror = reject;
+        reader.onerror = () => reject(new Error("Erreur de lecture du fichier."));
         reader.readAsDataURL(file);
       });
     }
@@ -909,10 +924,10 @@
       });
 
       if (!res.ok) {
-        throw new Error(`Échec upload Cloudflare R2 (${res.status}) sur ${r2Key}`);
+        const errText = await res.text().catch(() => "");
+        throw new Error(`Échec upload Cloudflare R2 (${res.status}) sur ${r2Key}${errText ? " : " + errText : ""}`);
       }
 
-      // Enregistrer dans la bibliothèque médias
       const libRef = push(ref(db, "dakpro_elite_medias/bibliotheque"));
       await set(libRef, {
         id: libRef.key,
@@ -926,6 +941,18 @@
       });
 
       return url;
+    }
+
+    async function enregistrerPublicationMedias(subCollection, payload) {
+      const id = payload.id;
+      await set(ref(db, `dakpro_elite_medias/${subCollection}/${id}`), payload);
+      await set(ref(db, `dakpro_elite_medias/publications/${id}`), payload);
+      await set(ref(db, `dakpro_elite_medias/statistiques/${id}`), {
+        titre: payload.titre,
+        vues: 0,
+        clics: 0,
+        updatedAt: Date.now()
+      });
     }
 
     function showNotice(elId, type, msg) {
@@ -1039,16 +1066,17 @@
       }
       recentEl.innerHTML = slice.map(item => {
         const st = statsMap[item.id] || { vues: 0, clics: 0 };
+        const dest = item.lienDestination || settingsObj.marketplaceUrl;
         return `
           <div class="item-row">
             <div style="display:flex; align-items:center; gap:12px;">
-              ${item.image ? `<img src="${item.image}" class="thumb" alt="">` : `<div class="thumb"></div>`}
+              ${item.image ? `<img src="${escapeHtml(item.image)}" class="thumb" alt="">` : `<div class="thumb"></div>`}
               <div>
-                <strong>${item.titre || "Sans titre"}</strong>
-                <div style="font-size:12px; color:var(--muted);">Type : ${item.type || "contenu"} • Vues : ${st.vues} • Clics : ${st.clics}</div>
+                <strong>${escapeHtml(item.titre || "Sans titre")}</strong>
+                <div style="font-size:12px; color:var(--muted);">Type : ${escapeHtml(item.type || "contenu")} • Vues : ${Number(st.vues || 0)} • Clics : ${Number(st.clics || 0)}</div>
               </div>
             </div>
-            <button class="btn btn-outline btn-sm" onclick="simulerClicPublication('${item.id}', '${item.lienDestination || settingsObj.marketplaceUrl}')">🔗 Tester clic &amp; lien</button>
+            <button class="btn btn-outline btn-sm" onclick="simulerClicPublication('${escapeJsAttr(item.id)}', '${escapeJsAttr(dest)}')">🔗 Tester clic &amp; lien</button>
           </div>
         `;
       }).join("");
@@ -1077,10 +1105,10 @@
         return `
           <div class="item-row">
             <div>
-              <strong>${item.titre}</strong> <span class="badge b-blue">${item.type}</span>
-              <div style="font-size:12px; color:var(--muted);">Vues : <strong>${st.vues}</strong> • Clics : <strong>${st.clics}</strong> • CTR : <strong>${ctr}%</strong></div>
+              <strong>${escapeHtml(item.titre)}</strong> <span class="badge b-blue">${escapeHtml(item.type)}</span>
+              <div style="font-size:12px; color:var(--muted);">Vues : <strong>${Number(st.vues || 0)}</strong> • Clics : <strong>${Number(st.clics || 0)}</strong> • CTR : <strong>${ctr}%</strong></div>
             </div>
-            <button class="btn btn-outline btn-sm" onclick="incrementerVue('${item.id}')">+1 Vue</button>
+            <button class="btn btn-outline btn-sm" onclick="incrementerVue('${escapeJsAttr(item.id)}')">+1 Vue</button>
           </div>
         `;
       }).join("");
@@ -1112,13 +1140,13 @@
       container.innerHTML = list.map(p => `
         <div class="item-row">
           <div style="display:flex; align-items:center; gap:12px;">
-            <img src="${p.image || p.imageUrl || ""}" class="thumb" alt="">
+            <img src="${escapeHtml(p.image || p.imageUrl || "")}" class="thumb" alt="">
             <div>
-              <strong>${p.titre || p.nom || "Produit"}</strong>
-              <div style="font-size:12px; color:var(--muted);">${p.categorie || "Marketplace"} • ${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</div>
+              <strong>${escapeHtml(p.titre || p.nom || "Produit")}</strong>
+              <div style="font-size:12px; color:var(--muted);">${escapeHtml(p.categorie || "Marketplace")} • ${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</div>
             </div>
           </div>
-          <button class="btn btn-gold btn-sm" onclick="preparerImportProduit('${p.id}')">Sélectionner pour promotion</button>
+          <button class="btn btn-gold btn-sm" onclick="preparerImportProduit('${escapeJsAttr(p.id)}')">Sélectionner pour promotion</button>
         </div>
       `).join("");
     }
@@ -1141,6 +1169,9 @@
       const btn = document.getElementById("btnSaveImportedProd");
       btn.disabled = true;
       try {
+        const titre = document.getElementById("impTitre").value.trim();
+        if (!titre) throw new Error("Le titre publicitaire est requis.");
+
         const sourceId = document.getElementById("impSourceId").value;
         let imageUrl = document.getElementById("impImageUrl").value.trim();
         const file = document.getElementById("impImageFile").files[0];
@@ -1156,7 +1187,7 @@
           id: mediaId,
           sourceProductId: sourceId,
           type: "produit_publicitaire",
-          titre: document.getElementById("impTitre").value.trim(),
+          titre,
           prix: Number(document.getElementById("impPrix").value) || 0,
           devise: "FCFA",
           ctaLabel: document.getElementById("impCtaLabel").value.trim() || "Acheter",
@@ -1170,16 +1201,9 @@
           createdAt: Date.now()
         };
 
-        await set(newRef, payload);
-        await set(ref(db, `dakpro_elite_medias/publications/${mediaId}`), payload);
-        await set(ref(db, `dakpro_elite_medias/statistiques/${mediaId}`), {
-          titre: payload.titre,
-          vues: 0,
-          clics: 0,
-          updatedAt: Date.now()
-        });
+        await enregistrerPublicationMedias("produits_publicitaires", payload);
 
-        showNotice("importNotice", "ok", "✅ Produit importé et publié dans `dakpro_elite_medias/produits_publicitaires` !");
+        showNotice("importNotice", "ok", "✅ Produit publié dans Firebase Realtime Database (`dakpro_elite_medias/publications`) & Cloudflare R2 !");
         document.getElementById("impImageFile").value = "";
       } catch (err) {
         showNotice("importNotice", "err", err.message);
@@ -1197,15 +1221,15 @@
       container.innerHTML = promoProducts.map(p => `
         <div class="item-row">
           <div style="display:flex; align-items:center; gap:12px;">
-            <img src="${p.image || ""}" class="thumb" alt="">
+            <img src="${escapeHtml(p.image || "")}" class="thumb" alt="">
             <div>
-              <strong>${p.titre}</strong> <span class="badge b-green">${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</span>
-              <div style="font-size:12px; color:var(--muted);">Destination : ${p.lienDestination}</div>
+              <strong>${escapeHtml(p.titre)}</strong> <span class="badge b-green">${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</span>
+              <div style="font-size:12px; color:var(--muted);">Destination : ${escapeHtml(p.lienDestination)}</div>
             </div>
           </div>
           <div style="display:flex; gap:8px;">
-            <a href="${p.lienDestination}" target="_blank" rel="noopener" class="btn btn-gold btn-sm">${p.ctaLabel || "Acheter"}</a>
-            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('produits_publicitaires', '${p.id}')">Supprimer</button>
+            <a href="${escapeHtml(p.lienDestination)}" target="_blank" rel="noopener" class="btn btn-gold btn-sm">${escapeHtml(p.ctaLabel || "Acheter")}</a>
+            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('produits_publicitaires', '${escapeJsAttr(p.id)}')">Supprimer</button>
           </div>
         </div>
       `).join("");
@@ -1254,11 +1278,9 @@
           createdAt: Date.now()
         };
 
-        await set(newRef, payload);
-        await set(ref(db, `dakpro_elite_medias/publications/${id}`), payload);
-        await set(ref(db, `dakpro_elite_medias/statistiques/${id}`), { titre, vues: 0, clics: 0, updatedAt: Date.now() });
+        await enregistrerPublicationMedias("annonces", payload);
 
-        showNotice("annonceNotice", "ok", "✅ Annonce enregistrée et publiée !");
+        showNotice("annonceNotice", "ok", "✅ Annonce publiée dans Firebase Realtime Database & Cloudflare R2 !");
         document.getElementById("annTitre").value = "";
         document.getElementById("annDescription").value = "";
         document.getElementById("annImageFile").value = "";
@@ -1309,11 +1331,9 @@
           createdAt: Date.now()
         };
 
-        await set(newRef, payload);
-        await set(ref(db, `dakpro_elite_medias/publications/${id}`), payload);
-        await set(ref(db, `dakpro_elite_medias/statistiques/${id}`), { titre, vues: 0, clics: 0, updatedAt: Date.now() });
+        await enregistrerPublicationMedias("publicites", payload);
 
-        showNotice("publiciteNotice", "ok", "✅ Publicité enregistrée et publiée !");
+        showNotice("publiciteNotice", "ok", "✅ Publicité publiée dans Firebase Realtime Database & Cloudflare R2 !");
         document.getElementById("pubTitre").value = "";
         document.getElementById("pubDescription").value = "";
         document.getElementById("pubImageFile").value = "";
@@ -1341,17 +1361,18 @@
       container.innerHTML = list.map(item => `
         <div class="item-row">
           <div style="display:flex; align-items:center; gap:12px;">
-            ${item.image ? `<img src="${item.image}" class="thumb" alt="">` : `<div class="thumb"></div>`}
+            ${item.image ? `<img src="${escapeHtml(item.image)}" class="thumb" alt="">` : `<div class="thumb"></div>`}
             <div>
-              <strong>${item.titre}</strong> <span class="badge b-purple">${item.type}</span>
-              <div style="font-size:12px; color:var(--muted);">Lien : ${item.lienDestination || DEFAULT_MARKETPLACE_URL}</div>
+              <strong>${escapeHtml(item.titre)}</strong> <span class="badge b-purple">${escapeHtml(item.type)}</span>
+              <div style="font-size:12px; color:var(--muted);">Lien : ${escapeHtml(item.lienDestination || DEFAULT_MARKETPLACE_URL)}</div>
             </div>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-outline btn-sm" onclick="basculerStatutPublication('${item.id}', '${item.statut || "actif"}')">
+            <a href="media.html?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">👁️ Voir fiche</a>
+            <button class="btn btn-outline btn-sm" onclick="basculerStatutPublication('${escapeJsAttr(item.id)}', '${escapeJsAttr(item.statut || "actif")}')">
               ${item.statut === "actif" ? "Masquer" : "Activer"}
             </button>
-            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('publications', '${item.id}')">Supprimer</button>
+            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('publications', '${escapeJsAttr(item.id)}')">Supprimer</button>
           </div>
         </div>
       `).join("");
@@ -1380,10 +1401,10 @@
       }
       btn.disabled = true;
       try {
-        const safeName = `${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
+        const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         const r2Key = `${folder}/${safeName}`;
         await envoyerFichierR2(file, r2Key);
-        showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur R2 (${r2Key}) avec conservation permanente.`);
+        showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur Cloudflare R2 (${r2Key}) avec conservation permanente.`);
         document.getElementById("libMediaFile").value = "";
       } catch (err) {
         showNotice("mediaLibNotice", "err", err.message);
@@ -1401,14 +1422,22 @@
       grid.innerHTML = mediaLibraryList.map(m => `
         <div class="media-tile">
           ${m.type === "video"
-            ? `<video src="${m.url}" controls muted></video>`
-            : `<img src="${m.url}" alt="${m.nom}">`}
-          <div style="font-size:12px; font-weight:700; word-break:break-word;">${m.nom}</div>
+            ? `<video src="${escapeHtml(m.url)}" controls muted></video>`
+            : `<img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.nom)}">`}
+          <div style="font-size:12px; font-weight:700; word-break:break-word;">${escapeHtml(m.nom)}</div>
           <div style="font-size:11px; color:var(--muted);">Rétention : Permanente</div>
-          <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('${m.url}')">📋 Copier URL R2</button>
+          <button class="btn btn-outline btn-sm" onclick="copierTexte('${escapeJsAttr(m.url)}')">📋 Copier URL R2</button>
         </div>
       `).join("");
     }
+
+    window.copierTexte = async function (txt) {
+      try {
+        await navigator.clipboard.writeText(txt);
+      } catch (e) {
+        prompt("Copiez :", txt);
+      }
+    };
 
     // =========================================================================
     // CAMPAGNES GOOGLE ADS & RÉFÉRENCEMENT GOOGLE
@@ -1447,10 +1476,10 @@
       container.innerHTML = campaignsList.map(c => `
         <div class="item-row">
           <div>
-            <strong>${c.nom}</strong> <span class="badge b-amber">${Number(c.budgetQuotidienFcfa || 0).toLocaleString("fr-FR")} FCFA / j</span>
-            <div style="font-size:12px; color:var(--muted);">URL : ${c.urlCible} • Clics : ${c.clics || 0} • Conversions : ${c.conversions || 0}</div>
+            <strong>${escapeHtml(c.nom)}</strong> <span class="badge b-amber">${Number(c.budgetQuotidienFcfa || 0).toLocaleString("fr-FR")} FCFA / j</span>
+            <div style="font-size:12px; color:var(--muted);">URL : ${escapeHtml(c.urlCible)} • Clics : ${Number(c.clics || 0)} • Conversions : ${Number(c.conversions || 0)}</div>
           </div>
-          <button class="btn btn-red btn-sm" onclick="remove(ref(db, 'dakpro_elite_medias/campagnes/${c.id}'))">Supprimer</button>
+          <button class="btn btn-red btn-sm" onclick="remove(ref(db, 'dakpro_elite_medias/campagnes/${escapeJsAttr(c.id)}'))">Supprimer</button>
         </div>
       `).join("");
     }
@@ -1463,7 +1492,7 @@
         return;
       }
       const prev = select.value;
-      select.innerHTML = mediaPubsList.map(p => `<option value="${p.id}">${p.titre} (${p.type})</option>`).join("");
+      select.innerHTML = mediaPubsList.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.titre)} (${escapeHtml(p.type)})</option>`).join("");
       if (prev && mediaPubsList.some(x => x.id === prev)) select.value = prev;
       genererSeoPourPublication();
     }
