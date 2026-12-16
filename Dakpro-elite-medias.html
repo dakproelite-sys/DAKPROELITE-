@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DAKPRO ÉLITE MÉDIAS — Centre Publicitaire Google & Marketplace</title>
+  <style>
+    :root {
+      --bg-main: #09090d;
+      --bg-sidebar: #101017;
+      --bg-card: #15151e;
+      --bg-input: #0c0c12;
+      --border: #282838;
+      --gold: #ffcc00;
+      --gold-2: #e5b200;
+      --gold-soft: rgba(255, 204, 0, 0.14);
+      --text: #f5f5f8;
+      --muted: #a1a1b0;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --blue: #3b82f6;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at top right, #181624 0%, var(--bg-main) 52%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* TOPBAR */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(13, 13, 20, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 204, 0, 0.25);
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-weight: 900;
+      color: var(--gold);
+      font-size: 16px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .pill-gold {
+      background: var(--gold-soft);
+      border: 1px solid rgba(255, 204, 0, 0.5);
+      color: var(--gold);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* LAYOUT SIDEBAR + CONTENT */
+    .layout {
+      display: grid;
+      grid-template-columns: 265px 1fr;
+      min-height: calc(100vh - 58px);
+    }
+
+    .sidebar {
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sidebar-section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #717184;
+      font-weight: 800;
+      padding: 10px 10px 4px;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 9px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: 0.16s;
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+    }
+
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(255, 204, 0, 0.18), rgba(255, 204, 0, 0.05));
+      border-color: rgba(255, 204, 0, 0.5);
+      color: var(--gold);
+    }
+
+    .nav-badge {
+      background: rgba(255, 204, 0, 0.16);
+      color: var(--gold);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .content-area {
+      padding: 22px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 920px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 10px;
+      }
+      .sidebar-section-label { display: none; }
+      .nav-item {
+        white-space: nowrap;
+        width: auto;
+      }
+    }
+
+    /* BUTTONS & CARDS */
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: 0.16s;
+    }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn-gold {
+      background: linear-gradient(135deg, #ffd633 0%, var(--gold-2) 100%);
+      color: #09090d;
+    }
+    .btn-green { background: var(--success); color: #06130b; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-red { background: var(--danger); color: #fff; }
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn:hover { opacity: 0.94; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 22px; font-weight: 900; color: var(--gold); }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .form-group { margin-bottom: 12px; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .thumb {
+      width: 58px;
+      height: 58px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #1c1c26;
+      border: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .b-green { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .b-amber { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .b-blue { background: rgba(59, 130, 246, 0.16); color: #93c5fd; }
+    .b-purple { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
+
+    .notice {
+      padding: 11px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 10px;
+      display: none;
+    }
+    .notice.ok {
+      display: block;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid var(--success);
+      color: #bbf7d0;
+    }
+    .notice.err {
+      display: block;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+    }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .media-tile {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .media-tile img, .media-tile video {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 7px;
+      background: #14141c;
+    }
+
+    pre.code-box {
+      background: #09090e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+      color: #d4d4e0;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+  </style>
+</head>
+<body>
+
+  <!-- EN-TÊTE -->
+  <header class="topbar">
+    <div class="brand-wrap">
+      <div class="brand-title">⚡ DAKPRO ÉLITE MÉDIAS</div>
+      <span class="pill-gold">PUBLICITÉ GOOGLE &amp; MARKETPLACE</span>
+      <span style="font-size:12px; color:var(--muted);" id="topDbPath">DB: dakpro_elite_medias/* • R2: dakproelite-stockage</span>
+    </div>
+    <div class="topbar-actions">
+      <a href="admin-fournisseurs.html" class="btn btn-outline btn-sm">← Fournisseurs &amp; Publications</a>
+      <a href="https://marketplace.acheteur.dakproelite.com" target="_blank" rel="noopener" class="btn btn-gold btn-sm">🛍️ Marketplace Acheteur</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- MENU LATÉRAL PRINCIPAL -->
+    <aside class="sidebar">
+      <div class="sidebar-section-label">Pilotage</div>
+      <button class="nav-item active" data-panel="p-dashboard" onclick="ouvrirPanneau('p-dashboard', this)">
+        <span>📊 Tableau de bord</span>
+      </button>
+
+      <div class="sidebar-section-label">Produits &amp; Créations</div>
+      <button class="nav-item" data-panel="p-import" onclick="ouvrirPanneau('p-import', this)">
+        <span>📥 Importer les produits</span>
+        <span class="nav-badge" id="badgeSourceProds">0</span>
+      </button>
+      <button class="nav-item" data-panel="p-prods-pub" onclick="ouvrirPanneau('p-prods-pub', this)">
+        <span>🏷️ Produits publicitaires</span>
+        <span class="nav-badge" id="badgePromoProds">0</span>
+      </button>
+      <button class="nav-item" data-panel="p-annonce" onclick="ouvrirPanneau('p-annonce', this)">
+        <span>📢 Créer une annonce</span>
+      </button>
+      <button class="nav-item" data-panel="p-publicite" onclick="ouvrirPanneau('p-publicite', this)">
+        <span>🎯 Créer une publicité</span>
+      </button>
+
+      <div class="sidebar-section-label">Diffusion &amp; Médias</div>
+      <button class="nav-item" data-panel="p-publications" onclick="ouvrirPanneau('p-publications', this)">
+        <span>🗂️ Mes publications</span>
+        <span class="nav-badge" id="badgeAllMediasPubs">0</span>
+      </button>
+      <button class="nav-item" data-panel="p-medias" onclick="ouvrirPanneau('p-medias', this)">
+        <span>🖼️ Bibliothèque images et vidéos</span>
+      </button>
+      <button class="nav-item" data-panel="p-ads" onclick="ouvrirPanneau('p-ads', this)">
+        <span>💰 Campagnes Google Ads</span>
+      </button>
+      <button class="nav-item" data-panel="p-seo" onclick="ouvrirPanneau('p-seo', this)">
+        <span>🔎 Référencement Google</span>
+      </button>
+
+      <div class="sidebar-section-label">Suivi &amp; Config</div>
+      <button class="nav-item" data-panel="p-stats" onclick="ouvrirPanneau('p-stats', this)">
+        <span>📈 Statistiques</span>
+      </button>
+      <button class="nav-item" data-panel="p-params" onclick="ouvrirPanneau('p-params', this)">
+        <span>⚙️ Paramètres</span>
+      </button>
+    </aside>
+
+    <!-- CONTENU PRINCIPAL -->
+    <main class="content-area">
+
+      <!-- 1. TABLEAU DE BORD -->
+      <section id="p-dashboard" class="panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Produits publicitaires</div>
+            <div class="kpi-value" id="kpiPromoProds">0</div>
+            <div class="kpi-sub">Importés du Marketplace</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Annonces</div>
+            <div class="kpi-value" id="kpiAnnonces">0</div>
+            <div class="kpi-sub">Annonces commerciales</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Publicités</div>
+            <div class="kpi-value" id="kpiPublicites">0</div>
+            <div class="kpi-sub">Images, vidéos &amp; offres</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Publications actives</div>
+            <div class="kpi-value" id="kpiActives" style="color:var(--success);">0</div>
+            <div class="kpi-sub" id="kpiAttenteSub">En attente : 0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Vues totales</div>
+            <div class="kpi-value" id="kpiVues">0</div>
+            <div class="kpi-sub">Circuit gratuit &amp; public</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Clics totaux</div>
+            <div class="kpi-value" id="kpiClics" style="color:var(--blue);">0</div>
+            <div class="kpi-sub" id="kpiCtr">CTR : 0.0%</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⚡ Aperçu des performances &amp; actions rapides</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-gold btn-sm" onclick="allerNav('p-import')">+ Importer produit</button>
+              <button class="btn btn-blue btn-sm" onclick="allerNav('p-annonce')">+ Créer annonce</button>
+              <button class="btn btn-purple btn-sm" onclick="allerNav('p-publicite')">+ Créer publicité</button>
+            </div>
+          </div>
+          <div id="dashRecentList"><p style="color:var(--muted); font-size:13px;">Chargement des publications...</p></div>
+        </div>
+      </section>
+
+      <!-- 2. IMPORTER LES PRODUITS -->
+      <section id="p-import" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📥 Importer des produits existants du Marketplace (Firebase + R2)</div>
+            <input type="text" id="importSearchInput" placeholder="Rechercher un produit Marketplace..." style="max-width:280px;" oninput="rendreProduitsSource()">
+          </div>
+          <p style="color:var(--muted); font-size:13px; margin-bottom:14px;">
+            Sélectionnez un produit déjà présent dans <code>publications</code>, récupérez son image R2, personnalisez son titre/accroche publicitaire et ajoutez-le en produit publicitaire avec bouton <strong>Acheter</strong> vers <code>https://marketplace.acheteur.dakproelite.com</code>.
+          </p>
+          <div id="sourceProductsContainer"></div>
+        </div>
+
+        <div class="card" id="importEditorCard" style="display:none;">
+          <div class="card-title">✨ Personnaliser la fiche produit publicitaire</div>
+          <input type="hidden" id="impSourceId">
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Titre publicitaire *</label>
+              <input type="text" id="impTitre">
+            </div>
+            <div class="form-group">
+              <label>Prix affiché (FCFA)</label>
+              <input type="number" id="impPrix">
+            </div>
+            <div class="form-group">
+              <label>Libellé du bouton d'action</label>
+              <input type="text" id="impCtaLabel" value="Acheter">
+            </div>
+            <div class="form-group">
+              <label>URL de destination Marketplace</label>
+              <input type="text" id="impDestUrl">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Image R2 (conservée ou remplacée par un nouveau fichier WebP R2)</label>
+            <input type="text" id="impImageUrl" style="margin-bottom:6px;">
+            <input type="file" id="impImageFile" accept="image/*">
+          </div>
+          <div class="form-group">
+            <label>Accroche / Description publicitaire</label>
+            <textarea id="impDescription" rows="2"></textarea>
+          </div>
+          <button class="btn btn-green" id="btnSaveImportedProd" onclick="validerImportProduitPublicitaire()">
+            🚀 Publier en Produit Publicitaire
+          </button>
+          <div id="importNotice" class="notice"></div>
+        </div>
+      </section>
+
+      <!-- 3. PRODUITS PUBLICITAIRES -->
+      <section id="p-prods-pub" class="panel">
+        <div class="card">
+          <div class="card-title">🏷️ Catalogue des Produits Publicitaires (`dakpro_elite_medias/produits_publicitaires`)</div>
+          <div id="promoProductsList"></div>
+        </div>
+      </section>
+
+      <!-- 4. CRÉER UNE ANNONCE -->
+      <section id="p-annonce" class="panel">
+        <div class="card">
+          <div class="card-title">📢 Créer et publier une Annonce Commerciale</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Titre de l'annonce *</label>
+              <input type="text" id="annTitre" placeholder="Ex: Arrivage spécial chaussures & accessoires">
+            </div>
+            <div class="form-group">
+              <label>Catégorie *</label>
+              <input type="text" id="annCategorie" placeholder="Ex: Promotions, Arrivages, Événement">
+            </div>
+            <div class="form-group">
+              <label>Lien de destination *</label>
+              <input type="url" id="annLien" value="https://marketplace.acheteur.dakproelite.com">
+            </div>
+            <div class="form-group">
+              <label>Bouton d'action (CTA)</label>
+              <input type="text" id="annBouton" value="Découvrir l'offre">
+            </div>
+            <div class="form-group">
+              <label>Date de publication</label>
+              <input type="date" id="annDate">
+            </div>
+            <div class="form-group">
+              <label>Statut</label>
+              <select id="annStatut">
+                <option value="actif">Actif</option>
+                <option value="en_attente">En attente</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Image de l'annonce (Upload R2 WebP)</label>
+              <input type="file" id="annImageFile" accept="image/*">
+            </div>
+            <div class="form-group">
+              <label>Vidéo de l'annonce (Upload R2 — optionnel)</label>
+              <input type="file" id="annVideoFile" accept="video/*">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Description détaillée *</label>
+            <textarea id="annDescription" rows="3" placeholder="Rédigez le texte de votre annonce commerciale..."></textarea>
+          </div>
+
+          <button class="btn btn-blue" id="btnPublishAnnonce" onclick="publierAnnonce()">
+            📢 Enregistrer &amp; Publier l'annonce
+          </button>
+          <div id="annonceNotice" class="notice"></div>
+        </div>
+      </section>
+
+      <!-- 5. CRÉER UNE PUBLICITÉ -->
+      <section id="p-publicite" class="panel">
+        <div class="card">
+          <div class="card-title">🎯 Créer une Publicité (Image ou Vidéo)</div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label>Titre de la publicité *</label>
+              <input type="text" id="pubTitre" placeholder="Ex: Formation E-Commerce & Import">
+            </div>
+            <div class="form-group">
+              <label>Type de publicité *</label>
+              <select id="pubType">
+                <option value="produit">Publicité pour un produit</option>
+                <option value="formation">Publicité pour une formation</option>
+                <option value="entreprise">Publicité pour une entreprise</option>
+                <option value="offre_commerciale">Publicité pour une offre commerciale</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Format média principal</label>
+              <select id="pubFormat">
+                <option value="image">Publicité avec image</option>
+                <option value="video">Publicité avec vidéo</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Lien de destination *</label>
+              <input type="url" id="pubLien" value="https://marketplace.acheteur.dakproelite.com">
+            </div>
+            <div class="form-group">
+              <label>Bouton d'action</label>
+              <input type="text" id="pubBouton" value="Acheter maintenant">
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Fichier Image (compressé WebP vers R2)</label>
+              <input type="file" id="pubImageFile" accept="image/*">
+            </div>
+            <div class="form-group">
+              <label>Fichier Vidéo (envoyé vers R2)</label>
+              <input type="file" id="pubVideoFile" accept="video/*">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Description publicitaire *</label>
+            <textarea id="pubDescription" rows="3" placeholder="Message clé, bénéfices et appel à l'action..."></textarea>
+          </div>
+
+          <button class="btn btn-gold" id="btnPublishPub" onclick="publierPublicite()">
+            🎯 Publier la publicité
+          </button>
+          <div id="publiciteNotice" class="notice"></div>
+        </div>
+      </section>
+
+      <!-- 6. MES PUBLICATIONS -->
+      <section id="p-publications" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🗂️ Mes publications (`dakpro_elite_medias/publications`)</div>
+            <select id="filterMediaType" style="max-width:220px;" onchange="rendreMesPublications()">
+              <option value="all">Tous les contenus</option>
+              <option value="produit_publicitaire">Produits publicitaires</option>
+              <option value="annonce">Annonces</option>
+              <option value="publicite">Publicités</option>
+            </select>
+          </div>
+          <div id="allMediasPubsList"></div>
+        </div>
+      </section>
+
+      <!-- 7. BIBLIOTHÈQUE IMAGES ET VIDÉOS (CLOUDFLARE R2) -->
+      <section id="p-medias" class="panel">
+        <div class="card">
+          <div class="card-title">🖼️ Bibliothèque Images &amp; Vidéos — Cloudflare R2 (Conservation permanente par défaut)</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Importer une image (auto-compressée en WebP) ou une vidéo vers R2</label>
+              <input type="file" id="libMediaFile" accept="image/*,video/*">
+            </div>
+            <div class="form-group">
+              <label>Dossier logique R2</label>
+              <select id="libMediaFolder">
+                <option value="medias/images">medias/images</option>
+                <option value="medias/videos">medias/videos</option>
+                <option value="medias/annonces">medias/annonces</option>
+                <option value="medias/publicites">medias/publicites</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-blue" id="btnUploadLibMedia" onclick="uploaderFichierBibliotheque()">
+            ☁️ Envoyer vers Cloudflare R2
+          </button>
+          <div id="mediaLibNotice" class="notice"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📁 Fichiers disponibles dans la bibliothèque</div>
+          <div class="media-grid" id="mediaLibraryGrid"></div>
+        </div>
+      </section>
+
+      <!-- 8. CAMPAGNES GOOGLE ADS -->
+      <section id="p-ads" class="panel">
+        <div class="card">
+          <div class="card-title">💰 Campagnes Google Ads (Circuit Payant)</div>
+          <p style="color:var(--muted); font-size:13px; margin-bottom:14px;">
+            Publier une page dans Firebase ne démarre pas automatiquement une campagne Google Ads payante. Préparez ici vos campagnes (budget en FCFA, objectif, lien cible) et suivez clics, impressions et conversions.
+          </p>
+          <div class="grid-3">
+            <div class="form-group">
+              <label>Nom de la campagne *</label>
+              <input type="text" id="adsName" placeholder="Ex: Campagne Chaussures Cotonou">
+            </div>
+            <div class="form-group">
+              <label>Budget quotidien (FCFA) *</label>
+              <input type="number" id="adsBudget" value="5000" min="100">
+            </div>
+            <div class="form-group">
+              <label>URL cible *</label>
+              <input type="url" id="adsUrl" value="https://marketplace.acheteur.dakproelite.com">
+            </div>
+          </div>
+          <button class="btn btn-gold" onclick="creerCampagneAds()">+ Enregistrer la campagne Google Ads</button>
+          <div id="adsNotice" class="notice"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Campagnes enregistrées (`dakpro_elite_medias/campagnes`)</div>
+          <div id="adsCampaignsList"></div>
+        </div>
+      </section>
+
+      <!-- 9. RÉFÉRENCEMENT GOOGLE (SEO / DISCOVER / SITEMAP) -->
+      <section id="p-seo" class="panel">
+        <div class="card">
+          <div class="card-title">🔎 Référencement Google, Open Graph, JSON-LD &amp; Sitemap Dynamique</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Sélectionner une publication pour générer ses balises &amp; URL</label>
+              <select id="seoPubSelect" onchange="genererSeoPourPublication()"></select>
+            </div>
+            <div class="form-group">
+              <label>URL publique générée</label>
+              <input type="text" id="seoGeneratedUrl" readonly>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Métadonnées HTML / Open Graph / Données structurées JSON-LD</label>
+            <pre class="code-box" id="seoMetaOutput"></pre>
+          </div>
+
+          <div class="form-group">
+            <label>Sitemap XML dynamique généré à partir de `dakpro_elite_medias/publications`</label>
+            <pre class="code-box" id="seoSitemapOutput"></pre>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="copierSitemap()">📋 Copier le Sitemap XML</button>
+        </div>
+      </section>
+
+      <!-- 10. STATISTIQUES -->
+      <section id="p-stats" class="panel">
+        <div class="card">
+          <div class="card-title">📈 Statistiques de diffusion &amp; clics (`dakpro_elite_medias/statistiques`)</div>
+          <div id="statsBreakdownList"></div>
+        </div>
+      </section>
+
+      <!-- 11. PARAMÈTRES -->
+      <section id="p-params" class="panel">
+        <div class="card">
+          <div class="card-title">⚙️ Paramètres de DAKPRO ÉLITE MÉDIAS (`dakpro_elite_medias/parametres`)</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>Domaine principal Marketplace par défaut</label>
+              <input type="url" id="paramMarketplaceUrl" value="https://marketplace.acheteur.dakproelite.com">
+            </div>
+            <div class="form-group">
+              <label>Domaine / Base URL des pages publicitaires</label>
+              <input type="url" id="paramBaseMediaUrl" value="https://marketplace.acheteur.dakproelite.com/media">
+            </div>
+            <div class="form-group">
+              <label>ID de propriété Google Search Console / Vérification</label>
+              <input type="text" id="paramSearchConsole" placeholder="Ex: google-site-verification=...">
+            </div>
+            <div class="form-group">
+              <label>Conservation des fichiers R2 par défaut</label>
+              <select id="paramRetention">
+                <option value="permanent">Conservation permanente par défaut</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-green" onclick="enregistrerParametres()">💾 Sauvegarder les paramètres</button>
+          <div id="paramsNotice" class="notice"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, push, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDR7INHKaazaqZt-xIcjk10JFiy58uXKO8",
+      authDomain: "dakproelite.firebaseapp.com",
+      databaseURL: "https://dakproelite-default-rtdb.firebaseio.com",
+      projectId: "dakproelite",
+      storageBucket: "dakproelite.firebasestorage.app",
+      messagingSenderId: "580591769206",
+      appId: "1:580591769206:web:4f67f8aadbf3d051087157"
+    };
+
+    const R2_SIGNER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev/";
+    const R2_BUCKET_NAME = "dakproelite-stockage";
+    const DEFAULT_MARKETPLACE_URL = "https://marketplace.acheteur.dakproelite.com";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let sourceMarketplaceProds = [];
+    let promoProducts = [];
+    let annoncesList = [];
+    let publicitesList = [];
+    let mediaPubsList = [];
+    let mediaLibraryList = [];
+    let campaignsList = [];
+    let statsMap = {};
+    let settingsObj = {
+      marketplaceUrl: DEFAULT_MARKETPLACE_URL,
+      baseMediaUrl: `${DEFAULT_MARKETPLACE_URL}/media`,
+      searchConsole: "",
+      retention: "permanent"
+    };
+
+    // Initialiser date du jour pour l'annonce
+    const todayInput = document.getElementById("annDate");
+    if (todayInput) todayInput.value = new Date().toISOString().split("T")[0];
+
+    // =========================================================================
+    // NAVIGATION PANNEAUX
+    // =========================================================================
+    window.ouvrirPanneau = function (panelId, btnEl) {
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+      const panel = document.getElementById(panelId);
+      if (panel) panel.classList.add("active");
+      if (btnEl) btnEl.classList.add("active");
+      if (panelId === "p-seo") genererSeoPourPublication();
+    };
+
+    window.allerNav = function (panelId) {
+      const btn = document.querySelector(`.nav-item[data-panel="${panelId}"]`);
+      ouvrirPanneau(panelId, btn);
+    };
+
+    // =========================================================================
+    // CLOUDFLARE R2 : COMPRESSION WEBP & UPLOAD
+    // =========================================================================
+    async function compresserImageWebP(file, maxWidth = 1100, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error("Échec compression WebP"));
+            }, "image/webp", quality);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function envoyerFichierR2(file, r2Key) {
+      const isImage = file.type && file.type.startsWith("image/");
+      const payload = isImage ? await compresserImageWebP(file) : file;
+      const contentType = isImage ? "image/webp" : (file.type || "application/octet-stream");
+      const sep = R2_SIGNER_URL.includes("?") ? "&" : "?";
+      const url = `${R2_SIGNER_URL}${sep}key=${encodeURIComponent(r2Key)}`;
+
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: payload
+      });
+
+      if (!res.ok) {
+        throw new Error(`Échec upload Cloudflare R2 (${res.status}) sur ${r2Key}`);
+      }
+
+      // Enregistrer dans la bibliothèque médias
+      const libRef = push(ref(db, "dakpro_elite_medias/bibliotheque"));
+      await set(libRef, {
+        id: libRef.key,
+        nom: file.name,
+        type: isImage ? "image" : "video",
+        r2Key,
+        r2Bucket: R2_BUCKET_NAME,
+        url,
+        retention: "permanent",
+        createdAt: Date.now()
+      });
+
+      return url;
+    }
+
+    function showNotice(elId, type, msg) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.className = `notice ${type}`;
+      el.innerText = msg;
+    }
+
+    // =========================================================================
+    // ÉCOUTE TEMPS RÉEL FIREBASE (dakpro_elite_medias/* & publications)
+    // =========================================================================
+    onValue(ref(db, "publications"), (snap) => {
+      sourceMarketplaceProds = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v }))
+        : [];
+      document.getElementById("badgeSourceProds").innerText = String(sourceMarketplaceProds.length);
+      rendreProduitsSource();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/produits_publicitaires"), (snap) => {
+      promoProducts = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      document.getElementById("badgePromoProds").innerText = String(promoProducts.length);
+      rendreProduitsPublicitaires();
+      mettreAJourDashboard();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/annonces"), (snap) => {
+      annoncesList = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      mettreAJourDashboard();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/publicites"), (snap) => {
+      publicitesList = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      mettreAJourDashboard();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/publications"), (snap) => {
+      mediaPubsList = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      document.getElementById("badgeAllMediasPubs").innerText = String(mediaPubsList.length);
+      rendreMesPublications();
+      remplirSelectSeo();
+      mettreAJourDashboard();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/bibliotheque"), (snap) => {
+      mediaLibraryList = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      rendreBibliotheque();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/campagnes"), (snap) => {
+      campaignsList = snap.exists()
+        ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
+      rendreCampagnesAds();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/statistiques"), (snap) => {
+      statsMap = snap.exists() ? snap.val() : {};
+      rendreStatistiques();
+      mettreAJourDashboard();
+    });
+
+    onValue(ref(db, "dakpro_elite_medias/parametres"), (snap) => {
+      if (!snap.exists()) return;
+      settingsObj = { ...settingsObj, ...snap.val() };
+      document.getElementById("paramMarketplaceUrl").value = settingsObj.marketplaceUrl || DEFAULT_MARKETPLACE_URL;
+      document.getElementById("paramBaseMediaUrl").value = settingsObj.baseMediaUrl || `${DEFAULT_MARKETPLACE_URL}/media`;
+      document.getElementById("paramSearchConsole").value = settingsObj.searchConsole || "";
+    });
+
+    // =========================================================================
+    // TABLEAU DE BORD & STATISTIQUES
+    // =========================================================================
+    function mettreAJourDashboard() {
+      document.getElementById("kpiPromoProds").innerText = String(promoProducts.length);
+      document.getElementById("kpiAnnonces").innerText = String(annoncesList.length);
+      document.getElementById("kpiPublicites").innerText = String(publicitesList.length);
+
+      const actives = mediaPubsList.filter(p => p.statut === "actif" || p.actif === true).length;
+      const attente = mediaPubsList.filter(p => p.statut === "en_attente").length;
+      document.getElementById("kpiActives").innerText = String(actives);
+      document.getElementById("kpiAttenteSub").innerText = `En attente : ${attente}`;
+
+      let totalVues = 0;
+      let totalClics = 0;
+      Object.values(statsMap).forEach(s => {
+        totalVues += Number(s.vues || 0);
+        totalClics += Number(s.clics || 0);
+      });
+      document.getElementById("kpiVues").innerText = totalVues.toLocaleString("fr-FR");
+      document.getElementById("kpiClics").innerText = totalClics.toLocaleString("fr-FR");
+      const ctr = totalVues > 0 ? ((totalClics / totalVues) * 100).toFixed(1) : "0.0";
+      document.getElementById("kpiCtr").innerText = `CTR : ${ctr}%`;
+
+      const recentEl = document.getElementById("dashRecentList");
+      const slice = mediaPubsList.slice(0, 6);
+      if (slice.length === 0) {
+        recentEl.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune publication enregistrée dans <code>dakpro_elite_medias/publications</code>.</p>`;
+        return;
+      }
+      recentEl.innerHTML = slice.map(item => {
+        const st = statsMap[item.id] || { vues: 0, clics: 0 };
+        return `
+          <div class="item-row">
+            <div style="display:flex; align-items:center; gap:12px;">
+              ${item.image ? `<img src="${item.image}" class="thumb" alt="">` : `<div class="thumb"></div>`}
+              <div>
+                <strong>${item.titre || "Sans titre"}</strong>
+                <div style="font-size:12px; color:var(--muted);">Type : ${item.type || "contenu"} • Vues : ${st.vues} • Clics : ${st.clics}</div>
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="simulerClicPublication('${item.id}', '${item.lienDestination || settingsObj.marketplaceUrl}')">🔗 Tester clic &amp; lien</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.simulerClicPublication = async function (pubId, targetUrl) {
+      const current = statsMap[pubId] || { vues: 0, clics: 0 };
+      await update(ref(db, `dakpro_elite_medias/statistiques/${pubId}`), {
+        titre: mediaPubsList.find(x => x.id === pubId)?.titre || pubId,
+        vues: Number(current.vues || 0) + 1,
+        clics: Number(current.clics || 0) + 1,
+        updatedAt: Date.now()
+      });
+      if (targetUrl) window.open(targetUrl, "_blank", "noopener");
+    };
+
+    function rendreStatistiques() {
+      const container = document.getElementById("statsBreakdownList");
+      if (!mediaPubsList.length) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune statistique disponible.</p>`;
+        return;
+      }
+      container.innerHTML = mediaPubsList.map(item => {
+        const st = statsMap[item.id] || { vues: 0, clics: 0 };
+        const ctr = st.vues > 0 ? ((st.clics / st.vues) * 100).toFixed(1) : "0.0";
+        return `
+          <div class="item-row">
+            <div>
+              <strong>${item.titre}</strong> <span class="badge b-blue">${item.type}</span>
+              <div style="font-size:12px; color:var(--muted);">Vues : <strong>${st.vues}</strong> • Clics : <strong>${st.clics}</strong> • CTR : <strong>${ctr}%</strong></div>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="incrementerVue('${item.id}')">+1 Vue</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.incrementerVue = async function (pubId) {
+      const current = statsMap[pubId] || { vues: 0, clics: 0 };
+      await update(ref(db, `dakpro_elite_medias/statistiques/${pubId}`), {
+        vues: Number(current.vues || 0) + 1,
+        updatedAt: Date.now()
+      });
+    };
+
+    // =========================================================================
+    // IMPORT PRODUITS MARKETPLACE -> PRODUITS PUBLICITAIRES
+    // =========================================================================
+    function rendreProduitsSource() {
+      const q = (document.getElementById("importSearchInput")?.value || "").trim().toLowerCase();
+      const container = document.getElementById("sourceProductsContainer");
+      const list = sourceMarketplaceProds.filter(p =>
+        !q || (p.titre || p.nom || "").toLowerCase().includes(q) || (p.categorie || "").toLowerCase().includes(q)
+      ).slice(0, 20);
+
+      if (!list.length) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucun produit trouvé dans <code>publications</code>.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => `
+        <div class="item-row">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <img src="${p.image || p.imageUrl || ""}" class="thumb" alt="">
+            <div>
+              <strong>${p.titre || p.nom || "Produit"}</strong>
+              <div style="font-size:12px; color:var(--muted);">${p.categorie || "Marketplace"} • ${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</div>
+            </div>
+          </div>
+          <button class="btn btn-gold btn-sm" onclick="preparerImportProduit('${p.id}')">Sélectionner pour promotion</button>
+        </div>
+      `).join("");
+    }
+
+    window.preparerImportProduit = function (sourceId) {
+      const prod = sourceMarketplaceProds.find(x => x.id === sourceId);
+      if (!prod) return;
+      document.getElementById("importEditorCard").style.display = "block";
+      document.getElementById("impSourceId").value = prod.id;
+      document.getElementById("impTitre").value = prod.titre || prod.nom || "";
+      document.getElementById("impPrix").value = prod.prix || 0;
+      document.getElementById("impCtaLabel").value = "Acheter";
+      document.getElementById("impDestUrl").value = `${settingsObj.marketplaceUrl || DEFAULT_MARKETPLACE_URL}/?produit=${prod.id}`;
+      document.getElementById("impImageUrl").value = prod.image || prod.imageUrl || "";
+      document.getElementById("impDescription").value = prod.apercuTexte || `${prod.titre || prod.nom} disponible sur DAKPRO ÉLITE Marketplace.`;
+      document.getElementById("importEditorCard").scrollIntoView({ behavior: "smooth" });
+    };
+
+    window.validerImportProduitPublicitaire = async function () {
+      const btn = document.getElementById("btnSaveImportedProd");
+      btn.disabled = true;
+      try {
+        const sourceId = document.getElementById("impSourceId").value;
+        let imageUrl = document.getElementById("impImageUrl").value.trim();
+        const file = document.getElementById("impImageFile").files[0];
+
+        const newRef = push(ref(db, "dakpro_elite_medias/produits_publicitaires"));
+        const mediaId = newRef.key;
+
+        if (file) {
+          imageUrl = await envoyerFichierR2(file, `medias/produits/${mediaId}.webp`);
+        }
+
+        const payload = {
+          id: mediaId,
+          sourceProductId: sourceId,
+          type: "produit_publicitaire",
+          titre: document.getElementById("impTitre").value.trim(),
+          prix: Number(document.getElementById("impPrix").value) || 0,
+          devise: "FCFA",
+          ctaLabel: document.getElementById("impCtaLabel").value.trim() || "Acheter",
+          lienDestination: document.getElementById("impDestUrl").value.trim() || DEFAULT_MARKETPLACE_URL,
+          image: imageUrl,
+          r2Bucket: R2_BUCKET_NAME,
+          retention: "permanent",
+          statut: "actif",
+          actif: true,
+          description: document.getElementById("impDescription").value.trim(),
+          createdAt: Date.now()
+        };
+
+        await set(newRef, payload);
+        await set(ref(db, `dakpro_elite_medias/publications/${mediaId}`), payload);
+        await set(ref(db, `dakpro_elite_medias/statistiques/${mediaId}`), {
+          titre: payload.titre,
+          vues: 0,
+          clics: 0,
+          updatedAt: Date.now()
+        });
+
+        showNotice("importNotice", "ok", "✅ Produit importé et publié dans `dakpro_elite_medias/produits_publicitaires` !");
+        document.getElementById("impImageFile").value = "";
+      } catch (err) {
+        showNotice("importNotice", "err", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    function rendreProduitsPublicitaires() {
+      const container = document.getElementById("promoProductsList");
+      if (!promoProducts.length) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucun produit publicitaire pour l'instant.</p>`;
+        return;
+      }
+      container.innerHTML = promoProducts.map(p => `
+        <div class="item-row">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <img src="${p.image || ""}" class="thumb" alt="">
+            <div>
+              <strong>${p.titre}</strong> <span class="badge b-green">${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</span>
+              <div style="font-size:12px; color:var(--muted);">Destination : ${p.lienDestination}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <a href="${p.lienDestination}" target="_blank" rel="noopener" class="btn btn-gold btn-sm">${p.ctaLabel || "Acheter"}</a>
+            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('produits_publicitaires', '${p.id}')">Supprimer</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // CRÉER UNE ANNONCE & CRÉER UNE PUBLICITÉ
+    // =========================================================================
+    window.publierAnnonce = async function () {
+      const btn = document.getElementById("btnPublishAnnonce");
+      btn.disabled = true;
+      try {
+        const titre = document.getElementById("annTitre").value.trim();
+        const categorie = document.getElementById("annCategorie").value.trim() || "Annonce";
+        const lien = document.getElementById("annLien").value.trim() || DEFAULT_MARKETPLACE_URL;
+        const bouton = document.getElementById("annBouton").value.trim() || "Voir l'annonce";
+        const datePub = document.getElementById("annDate").value;
+        const statut = document.getElementById("annStatut").value;
+        const description = document.getElementById("annDescription").value.trim();
+
+        if (!titre || !description) throw new Error("Le titre et la description de l'annonce sont requis.");
+
+        const newRef = push(ref(db, "dakpro_elite_medias/annonces"));
+        const id = newRef.key;
+        const imgFile = document.getElementById("annImageFile").files[0];
+        const vidFile = document.getElementById("annVideoFile").files[0];
+
+        const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/annonces/${id}.webp`) : "";
+        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/annonces/${id}_${vidFile.name}`) : "";
+
+        const payload = {
+          id,
+          type: "annonce",
+          titre,
+          categorie,
+          lienDestination: lien,
+          ctaLabel: bouton,
+          datePublication: datePub,
+          statut,
+          actif: statut === "actif",
+          description,
+          image: imageUrl,
+          video: videoUrl,
+          r2Bucket: R2_BUCKET_NAME,
+          retention: "permanent",
+          createdAt: Date.now()
+        };
+
+        await set(newRef, payload);
+        await set(ref(db, `dakpro_elite_medias/publications/${id}`), payload);
+        await set(ref(db, `dakpro_elite_medias/statistiques/${id}`), { titre, vues: 0, clics: 0, updatedAt: Date.now() });
+
+        showNotice("annonceNotice", "ok", "✅ Annonce enregistrée et publiée !");
+        document.getElementById("annTitre").value = "";
+        document.getElementById("annDescription").value = "";
+        document.getElementById("annImageFile").value = "";
+        document.getElementById("annVideoFile").value = "";
+      } catch (err) {
+        showNotice("annonceNotice", "err", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.publierPublicite = async function () {
+      const btn = document.getElementById("btnPublishPub");
+      btn.disabled = true;
+      try {
+        const titre = document.getElementById("pubTitre").value.trim();
+        const typePub = document.getElementById("pubType").value;
+        const formatPub = document.getElementById("pubFormat").value;
+        const lien = document.getElementById("pubLien").value.trim() || DEFAULT_MARKETPLACE_URL;
+        const bouton = document.getElementById("pubBouton").value.trim() || "En savoir plus";
+        const description = document.getElementById("pubDescription").value.trim();
+
+        if (!titre || !description) throw new Error("Le titre et la description de la publicité sont requis.");
+
+        const newRef = push(ref(db, "dakpro_elite_medias/publicites"));
+        const id = newRef.key;
+        const imgFile = document.getElementById("pubImageFile").files[0];
+        const vidFile = document.getElementById("pubVideoFile").files[0];
+
+        const imageUrl = imgFile ? await envoyerFichierR2(imgFile, `medias/publicites/${id}.webp`) : "";
+        const videoUrl = vidFile ? await envoyerFichierR2(vidFile, `medias/publicites/${id}_${vidFile.name}`) : "";
+
+        const payload = {
+          id,
+          type: "publicite",
+          categoriePub: typePub,
+          format: formatPub,
+          titre,
+          lienDestination: lien,
+          ctaLabel: bouton,
+          statut: "actif",
+          actif: true,
+          description,
+          image: imageUrl,
+          video: videoUrl,
+          r2Bucket: R2_BUCKET_NAME,
+          retention: "permanent",
+          createdAt: Date.now()
+        };
+
+        await set(newRef, payload);
+        await set(ref(db, `dakpro_elite_medias/publications/${id}`), payload);
+        await set(ref(db, `dakpro_elite_medias/statistiques/${id}`), { titre, vues: 0, clics: 0, updatedAt: Date.now() });
+
+        showNotice("publiciteNotice", "ok", "✅ Publicité enregistrée et publiée !");
+        document.getElementById("pubTitre").value = "";
+        document.getElementById("pubDescription").value = "";
+        document.getElementById("pubImageFile").value = "";
+        document.getElementById("pubVideoFile").value = "";
+      } catch (err) {
+        showNotice("publiciteNotice", "err", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    // =========================================================================
+    // MES PUBLICATIONS & BIBLIOTHÈQUE MÉDIAS R2
+    // =========================================================================
+    window.rendreMesPublications = function () {
+      const filter = document.getElementById("filterMediaType")?.value || "all";
+      const container = document.getElementById("allMediasPubsList");
+      const list = mediaPubsList.filter(item => filter === "all" || item.type === filter);
+
+      if (!list.length) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune publication dans cette catégorie.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(item => `
+        <div class="item-row">
+          <div style="display:flex; align-items:center; gap:12px;">
+            ${item.image ? `<img src="${item.image}" class="thumb" alt="">` : `<div class="thumb"></div>`}
+            <div>
+              <strong>${item.titre}</strong> <span class="badge b-purple">${item.type}</span>
+              <div style="font-size:12px; color:var(--muted);">Lien : ${item.lienDestination || DEFAULT_MARKETPLACE_URL}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-outline btn-sm" onclick="basculerStatutPublication('${item.id}', '${item.statut || "actif"}')">
+              ${item.statut === "actif" ? "Masquer" : "Activer"}
+            </button>
+            <button class="btn btn-red btn-sm" onclick="supprimerElementMedias('publications', '${item.id}')">Supprimer</button>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.basculerStatutPublication = async function (id, currentStatut) {
+      const next = currentStatut === "actif" ? "en_attente" : "actif";
+      await update(ref(db, `dakpro_elite_medias/publications/${id}`), { statut: next, actif: next === "actif" });
+    };
+
+    window.supprimerElementMedias = async function (collectionName, id) {
+      if (!confirm("Supprimer cet élément de Firebase Realtime Database ?")) return;
+      await remove(ref(db, `dakpro_elite_medias/${collectionName}/${id}`));
+      if (collectionName !== "publications") {
+        await remove(ref(db, `dakpro_elite_medias/publications/${id}`));
+      }
+    };
+
+    window.uploaderFichierBibliotheque = async function () {
+      const file = document.getElementById("libMediaFile").files[0];
+      const folder = document.getElementById("libMediaFolder").value;
+      const btn = document.getElementById("btnUploadLibMedia");
+      if (!file) {
+        showNotice("mediaLibNotice", "err", "Choisissez une image ou une vidéo.");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const safeName = `${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
+        const r2Key = `${folder}/${safeName}`;
+        await envoyerFichierR2(file, r2Key);
+        showNotice("mediaLibNotice", "ok", `✅ Fichier envoyé sur R2 (${r2Key}) avec conservation permanente.`);
+        document.getElementById("libMediaFile").value = "";
+      } catch (err) {
+        showNotice("mediaLibNotice", "err", err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    function rendreBibliotheque() {
+      const grid = document.getElementById("mediaLibraryGrid");
+      if (!mediaLibraryList.length) {
+        grid.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucun fichier dans la bibliothèque.</p>`;
+        return;
+      }
+      grid.innerHTML = mediaLibraryList.map(m => `
+        <div class="media-tile">
+          ${m.type === "video"
+            ? `<video src="${m.url}" controls muted></video>`
+            : `<img src="${m.url}" alt="${m.nom}">`}
+          <div style="font-size:12px; font-weight:700; word-break:break-word;">${m.nom}</div>
+          <div style="font-size:11px; color:var(--muted);">Rétention : Permanente</div>
+          <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('${m.url}')">📋 Copier URL R2</button>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // CAMPAGNES GOOGLE ADS & RÉFÉRENCEMENT GOOGLE
+    // =========================================================================
+    window.creerCampagneAds = async function () {
+      const nom = document.getElementById("adsName").value.trim();
+      const budget = Number(document.getElementById("adsBudget").value) || 0;
+      const url = document.getElementById("adsUrl").value.trim() || DEFAULT_MARKETPLACE_URL;
+      if (!nom || budget <= 0) {
+        showNotice("adsNotice", "err", "Renseignez un nom de campagne et un budget quotidien valide.");
+        return;
+      }
+      const newRef = push(ref(db, "dakpro_elite_medias/campagnes"));
+      await set(newRef, {
+        id: newRef.key,
+        nom,
+        budgetQuotidienFcfa: budget,
+        devise: "FCFA",
+        urlCible: url,
+        statut: "PREPARE_GOOGLE_ADS",
+        impressions: 0,
+        clics: 0,
+        conversions: 0,
+        createdAt: Date.now()
+      });
+      showNotice("adsNotice", "ok", "✅ Campagne Google Ads enregistrée dans `dakpro_elite_medias/campagnes`.");
+      document.getElementById("adsName").value = "";
+    };
+
+    function rendreCampagnesAds() {
+      const container = document.getElementById("adsCampaignsList");
+      if (!campaignsList.length) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune campagne enregistrée.</p>`;
+        return;
+      }
+      container.innerHTML = campaignsList.map(c => `
+        <div class="item-row">
+          <div>
+            <strong>${c.nom}</strong> <span class="badge b-amber">${Number(c.budgetQuotidienFcfa || 0).toLocaleString("fr-FR")} FCFA / j</span>
+            <div style="font-size:12px; color:var(--muted);">URL : ${c.urlCible} • Clics : ${c.clics || 0} • Conversions : ${c.conversions || 0}</div>
+          </div>
+          <button class="btn btn-red btn-sm" onclick="remove(ref(db, 'dakpro_elite_medias/campagnes/${c.id}'))">Supprimer</button>
+        </div>
+      `).join("");
+    }
+
+    function remplirSelectSeo() {
+      const select = document.getElementById("seoPubSelect");
+      if (!select) return;
+      if (!mediaPubsList.length) {
+        select.innerHTML = `<option value="">Aucune publication</option>`;
+        return;
+      }
+      const prev = select.value;
+      select.innerHTML = mediaPubsList.map(p => `<option value="${p.id}">${p.titre} (${p.type})</option>`).join("");
+      if (prev && mediaPubsList.some(x => x.id === prev)) select.value = prev;
+      genererSeoPourPublication();
+    }
+
+    window.genererSeoPourPublication = function () {
+      const pubId = document.getElementById("seoPubSelect")?.value;
+      const pub = mediaPubsList.find(x => x.id === pubId);
+      const baseMedia = (settingsObj.baseMediaUrl || `${DEFAULT_MARKETPLACE_URL}/media`).replace(/\/+$/, "");
+
+      if (!pub) {
+        document.getElementById("seoGeneratedUrl").value = "";
+        document.getElementById("seoMetaOutput").innerText = "Ajoutez une publication pour générer les métadonnées SEO.";
+      } else {
+        const pageUrl = `${baseMedia}/${pub.id}`;
+        document.getElementById("seoGeneratedUrl").value = pageUrl;
+
+        const schemaJson = {
+          "@context": "https://schema.org",
+          "@type": pub.type === "produit_publicitaire" ? "Product" : "Article",
+          "name": pub.titre,
+          "description": pub.description || "",
+          "image": pub.image || "",
+          "url": pageUrl
+        };
+
+        document.getElementById("seoMetaOutput").innerText =
+`<title>${pub.titre} | DAKPRO ÉLITE MÉDIAS</title>
+<meta name="description" content="${(pub.description || "").replace(/"/g, "&quot;")}">
+<meta property="og:title" content="${pub.titre}">
+<meta property="og:image" content="${pub.image || ""}">
+<meta property="og:url" content="${pageUrl}">
+<script type="application/ld+json">
+${JSON.stringify(schemaJson, null, 2)}
+<\/script>`;
+      }
+
+      const urlsXml = mediaPubsList.map(item => `  <url>
+    <loc>${baseMedia}/${item.id}</loc>
+    <lastmod>${new Date(item.createdAt || Date.now()).toISOString().split("T")[0]}</lastmod>
+  </url>`).join("\n");
+
+      document.getElementById("seoSitemapOutput").innerText =
+`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urlsXml}
+</urlset>`;
+    };
+
+    window.copierSitemap = function () {
+      const xml = document.getElementById("seoSitemapOutput").innerText;
+      navigator.clipboard.writeText(xml);
+    };
+
+    // =========================================================================
+    // PARAMÈTRES
+    // =========================================================================
+    window.enregistrerParametres = async function () {
+      const payload = {
+        marketplaceUrl: document.getElementById("paramMarketplaceUrl").value.trim() || DEFAULT_MARKETPLACE_URL,
+        baseMediaUrl: document.getElementById("paramBaseMediaUrl").value.trim() || `${DEFAULT_MARKETPLACE_URL}/media`,
+        searchConsole: document.getElementById("paramSearchConsole").value.trim(),
+        retention: "permanent",
+        updatedAt: Date.now()
+      };
+      await set(ref(db, "dakpro_elite_medias/parametres"), payload);
+      settingsObj = { ...settingsObj, ...payload };
+      showNotice("paramsNotice", "ok", "✅ Paramètres enregistrés dans `dakpro_elite_medias/parametres`.");
+      genererSeoPourPublication();
+    };
+  </script>
+</body>
+</html>

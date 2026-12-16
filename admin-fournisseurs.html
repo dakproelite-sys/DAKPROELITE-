@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DAKPRO ÉLITE — Fournisseurs, Variantes & Publications</title>
+  <style>
+    :root {
+      --bg-dark: #09090d;
+      --bg-card: #14141c;
+      --bg-input: #0e0e14;
+      --border: #2a2a3a;
+      --gold: #ffcc00;
+      --gold-soft: rgba(255, 204, 0, 0.14);
+      --text: #f5f5f7;
+      --muted: #a1a1aa;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --blue: #3b82f6;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #15141f 0%, var(--bg-dark) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 65px;
+    }
+
+    /* EN-TÊTE LUXE + MENU DE NAVIGATION */
+    .topbar {
+      background: rgba(15, 15, 22, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255, 204, 0, 0.22);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 95;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 900;
+      color: var(--gold);
+      font-size: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .top-menu {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .supplier-live-banner {
+      background: var(--gold-soft);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      display: none;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: 0.18s;
+    }
+
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn-gold {
+      background: linear-gradient(135deg, #ffd633 0%, #eab308 100%);
+      color: #09090d;
+      box-shadow: 0 2px 10px rgba(255, 204, 0, 0.22);
+    }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-green { background: var(--success); color: #07140c; }
+    .btn-red { background: var(--danger); color: #fff; }
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-luxury-nav {
+      background: linear-gradient(135deg, rgba(255, 204, 0, 0.18), rgba(255, 204, 0, 0.06));
+      color: var(--gold);
+      border: 1px solid rgba(255, 204, 0, 0.55);
+    }
+    .btn-luxury-nav:hover {
+      background: var(--gold);
+      color: #09090d;
+    }
+    .btn:hover { opacity: 0.94; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .container {
+      max-width: 1280px;
+      margin: 22px auto;
+      padding: 0 16px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      border-color: var(--gold);
+      color: var(--gold);
+      background: #1f1f2c;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 10px;
+    }
+
+    .form-group { margin-bottom: 12px; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+
+    .product-card {
+      background: #101016;
+      border: 1px solid #2e2e40;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .product-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .supplier-tag-inline {
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .supplier-link-btn {
+      background: none;
+      border: none;
+      color: var(--gold);
+      font-weight: 800;
+      font-size: inherit;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      padding: 0;
+    }
+    .supplier-link-btn:hover {
+      color: #ffe680;
+    }
+
+    .variants-box {
+      background: #0b0b10;
+      border: 1px dashed #38384d;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+
+    .variants-list {
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .variant-row {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr 1fr 1.5fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      background: var(--bg-card);
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    @media (max-width: 768px) {
+      .variant-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .notice {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 12px;
+      display: none;
+    }
+    .notice.ok {
+      display: block;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid var(--success);
+      color: #bbf7d0;
+    }
+    .notice.err {
+      display: block;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+    }
+
+    .lock-screen {
+      max-width: 440px;
+      margin: 50px auto;
+      background: var(--bg-card);
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      padding: 26px;
+      text-align: center;
+    }
+
+    .pub-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .pub-thumb {
+      width: 54px;
+      height: 54px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #222;
+      border: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-green { background: rgba(34,197,94,0.18); color: #86efac; }
+    .badge-amber { background: rgba(245,158,11,0.18); color: #fcd34d; }
+
+    .live-calc-box {
+      background: rgba(255, 204, 0, 0.08);
+      border: 1px solid rgba(255, 204, 0, 0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+    }
+    .modal-box {
+      background: var(--bg-card);
+      border: 1px solid var(--gold);
+      border-radius: 14px;
+      max-width: 840px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRE SUPÉRIEURE DE LUXE AVEC MENU REDIRECTION -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="topBrand">DAKPRO ÉLITE — Fournisseurs & Publications</div>
+      <div class="supplier-live-banner" id="supplierHeaderBadge">Fournisseur : Non renseigné</div>
+    </div>
+
+    <nav class="top-menu" id="adminTopMenu" aria-label="Menu principal administration">
+      <a href="Dakpro-elite-medias.html" class="btn btn-luxury-nav btn-sm">🎬 Dakpro-elite-medias</a>
+      <a href="admin.html" class="btn btn-outline btn-sm">← Retour Admin</a>
+    </nav>
+  </header>
+
+  <main class="container">
+
+    <!-- ========================================================= -->
+    <!-- PORTAIL FOURNISSEUR (AVEC CODE MOT DE PASSE OBLIGATOIRE)   -->
+    <!-- ========================================================= -->
+    <section id="supplierModeSection" style="display:none;">
+
+      <div class="lock-screen" id="supplierLockScreen">
+        <div style="font-size:36px; margin-bottom:10px;">🔐</div>
+        <h2 style="color:var(--gold); font-size:19px; margin-bottom:8px;">Accès Sécurisé Fournisseur</h2>
+        <p style="color:var(--muted); font-size:13.5px; margin-bottom:18px;">
+          Saisissez le <strong>code d'accès (mot de passe)</strong> fourni par l'administration DAKPRO ÉLITE pour publier vos produits.
+        </p>
+        <div class="form-group" style="text-align:left;">
+          <label>Code d'accès fournisseur *</label>
+          <input type="password" id="unlockCodeInput" placeholder="Entrez votre code secret...">
+        </div>
+        <button type="button" class="btn btn-gold" style="width:100%; justify-content:center;" onclick="verifierCodeFournisseur()">
+          Déverrouiller l'espace produit
+        </button>
+        <div id="unlockNotice" class="notice"></div>
+      </div>
+
+      <div id="supplierUnlockedForm" style="display:none;">
+        <div class="card">
+          <div class="card-title">🏢 Identification du Fournisseur (Affiché en tête de tous vos produits)</div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label>Nom complet / Boutique du fournisseur *</label>
+              <input type="text" id="supFullName" placeholder="Ex: Éts KODJO Import" oninput="synchroniserNomFournisseur(); sauvegarderBrouillonLocal();">
+            </div>
+            <div class="form-group">
+              <label>Téléphone / WhatsApp *</label>
+              <input type="tel" id="supPhone" placeholder="Ex: +229 01 97 00 00 00" oninput="sauvegarderBrouillonLocal()">
+            </div>
+            <div class="form-group">
+              <label>Ville / Pays *</label>
+              <input type="text" id="supCity" placeholder="Ex: Cotonou, Bénin" oninput="sauvegarderBrouillonLocal()">
+            </div>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted);">💾 Brouillon sauvegardé automatiquement sur votre appareil en cas de coupure réseau.</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div class="card-title" style="margin:0;">📦 Vos Produits & Variantes (40+ variantes supportées)</div>
+            <button type="button" class="btn btn-blue" onclick="ajouterBlocProduit()">+ Ajouter un produit</button>
+          </div>
+
+          <div id="supplierProductsContainer"></div>
+
+          <div style="margin-top:16px; display:flex; flex-wrap:wrap; gap:10px;">
+            <button type="button" class="btn btn-green" id="btnPublishSupplier" onclick="soumettreTousLesProduits()">
+              🚀 Valider et envoyer vers DAKPRO ÉLITE
+            </button>
+            <button type="button" class="btn btn-outline" onclick="effacerBrouillonLocal()">🗑️ Vider le brouillon</button>
+          </div>
+          <div id="supplierSubmitNotice" class="notice"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PORTAIL ADMINISTRATION CENTRALE DAKPRO ÉLITE              -->
+    <!-- ========================================================= -->
+    <section id="adminModeSection">
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-btn-links" onclick="switchTab('tab-links', this)">🔑 1. Codes & Liens Fournisseurs</button>
+        <button class="tab-btn" id="tab-btn-pending" onclick="switchTab('tab-pending', this)">📥 2. Soumissions en attente (<span id="pendingCountBadge">0</span>)</button>
+        <button class="tab-btn" id="tab-btn-publications" onclick="switchTab('tab-publications', this)">🌐 3. Toutes les Publications (<span id="pubCountBadge">0</span>)</button>
+      </div>
+
+      <div id="tab-links" class="tab-panel">
+        <div class="card">
+          <div class="card-title">🔐 Générer un Code d'Accès Unique & Copier le Lien Fournisseur</div>
+          <p style="color:var(--muted); font-size:13px; margin-bottom:14px;">
+            1. Saisissez le nom/libellé du fournisseur et son code secret obligatoire.<br>
+            2. Cliquez sur <strong>Enregistrer & Copier</strong> : le lien verrouillé et le message prêt à envoyer sont copiés automatiquement.
+          </p>
+
+          <div class="grid-3">
+            <div class="form-group">
+              <label>Nom / Libellé interne du fournisseur *</label>
+              <input type="text" id="adminSupLabel" placeholder="Ex: Grossiste Chaussures Akpakpa">
+            </div>
+            <div class="form-group">
+              <label>Code d'accès (Mot de passe fournisseur) *</label>
+              <input type="text" id="adminSupSecretCode" placeholder="Ex: DKP-2026-884">
+            </div>
+            <div class="form-group">
+              <label>Marge par défaut DAKPRO (%) *</label>
+              <input type="number" id="adminDefaultMargin" value="30" min="0" max="500">
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:6px;">
+            <button type="button" class="btn btn-gold" onclick="enregistrerEtCopierLien()">
+              🔒 Enregistrer le code & Copier le lien + message
+            </button>
+          </div>
+
+          <div class="form-group" style="margin-top:14px;">
+            <label>Lien prêt à envoyer (verrouillé par code)</label>
+            <input type="text" id="generatedLinkOutput" readonly placeholder="Le lien apparaîtra ici après création...">
+          </div>
+          <div id="adminLinkNotice" class="notice"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Codes Fournisseurs Actifs (Cliquez sur un nom pour voir ses publications)</div>
+          <div id="activeCodesList"><p style="color:var(--muted); font-size:13px;">Chargement...</p></div>
+        </div>
+      </div>
+
+      <div id="tab-pending" class="tab-panel" style="display:none;">
+        <div class="card">
+          <div class="card-title">📥 Produits envoyés par les fournisseurs (À vérifier et publier dans `publications`)</div>
+          <div id="pendingQueueList"><p style="color:var(--muted); font-size:13px;">Aucune soumission en attente.</p></div>
+        </div>
+      </div>
+
+      <div id="tab-publications" class="tab-panel" style="display:none;">
+        <div class="card">
+          <div class="card-title">🌐 Explorateur & Éditeur des Publications (`publications` — FCFA & R2)</div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div class="form-group" style="margin:0;">
+              <label>Rechercher (Titre, ID, Fournisseur, Catégorie)</label>
+              <input type="text" id="searchPubInput" placeholder="Ex: Sandals, CJdropshipping, Cotonou..." oninput="filtrerPublications()">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Filtrer par fournisseur</label>
+              <select id="filterSupplierSelect" onchange="filtrerPublications()">
+                <option value="">Tous les fournisseurs</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Statut</label>
+              <select id="filterStatusSelect" onchange="filtrerPublications()">
+                <option value="">Tous</option>
+                <option value="true">Actifs uniquement</option>
+                <option value="false">Inactifs / Masqués</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="publicationsStatsBar" style="font-size:13px; color:var(--muted); margin-bottom:12px;"></div>
+          <div id="publicationsListContainer"></div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:10px;">
+            <button type="button" class="btn btn-outline btn-sm" id="prevPageBtn" onclick="changerPage(-1)">← Précédent</button>
+            <span id="pageIndicator" style="font-size:13px; color:var(--muted);">Page 1</span>
+            <button type="button" class="btn btn-outline btn-sm" id="nextPageBtn" onclick="changerPage(1)">Suivant →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL D'ÉDITION COMPLÈTE D'UNE PUBLICATION EXISTANTE -->
+  <div class="modal-backdrop" id="editPubModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 style="color:var(--gold); font-size:17px;">✏️ Vérifier, Calculer Marge & Modifier (FCFA)</h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="fermerModalEdition()">✖ Fermer</button>
+      </div>
+
+      <input type="hidden" id="editPubId">
+
+      <!-- CALCUL EN TEMPS RÉEL DE LA MARGE EN FCFA -->
+      <div class="live-calc-box">
+        <div>
+          <div style="font-size:12px; color:var(--muted);">Calcul automatique en temps réel avant publication :</div>
+          <div style="font-size:14px; font-weight:800; color:var(--gold);" id="liveCalcSummary">
+            Base : 0 FCFA + Marge : 30% = 0 FCFA
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="appliquerMargeRapide(30)">+30%</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="appliquerMargeRapide(40)">+40%</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label>Titre / Nom du produit *</label>
+          <input type="text" id="editTitre">
+        </div>
+        <div class="form-group">
+          <label>Fournisseur / Vendeur</label>
+          <input type="text" id="editFournisseur">
+        </div>
+        <div class="form-group">
+          <label>Catégorie</label>
+          <input type="text" id="editCategorie">
+        </div>
+        <div class="form-group">
+          <label>Sous-catégorie</label>
+          <input type="text" id="editSousCategorie">
+        </div>
+        <div class="form-group">
+          <label>Prix de base fournisseur (FCFA)</label>
+          <input type="number" id="editPrixBase" oninput="recalculerPrixEdition()">
+        </div>
+        <div class="form-group">
+          <label>Marge (% — ex: 30 ou 40)</label>
+          <input type="number" id="editMarge" oninput="recalculerPrixEdition()">
+        </div>
+        <div class="form-group">
+          <label>Prix de vente final calculé (FCFA)</label>
+          <input type="number" id="editPrixFinal" oninput="mettreAJourResumeCalcul()">
+        </div>
+        <div class="form-group">
+          <label>Statut Publication</label>
+          <select id="editActif">
+            <option value="true">Actif (Visible sur la boutique)</option>
+            <option value="false">Inactif (Masqué)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Image principale (URL R2 actuelle ou remplacer par nouveau fichier WebP vers R2)</label>
+        <input type="text" id="editImageUrl" style="margin-bottom:6px;">
+        <input type="file" id="editNewImageFile" accept="image/*">
+      </div>
+
+      <div class="form-group">
+        <label>Aperçu texte / Description</label>
+        <textarea id="editApercuTexte" rows="2"></textarea>
+      </div>
+
+      <div class="variants-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <strong style="font-size:13px; color:var(--gold);">Variantes du produit (<span id="editVarCount">0</span>)</strong>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="appliquerPrixFinalAuxVariantesEdition()">💲 Appliquer prix FCFA à toutes</button>
+            <button type="button" class="btn btn-blue btn-sm" onclick="ajouterVarianteEdition()">+ Ajouter variante</button>
+          </div>
+        </div>
+        <div class="variants-list" id="editVariantsList"></div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:16px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-green" id="btnSavePubEdit" onclick="sauvegarderEditionPublication()">
+          🚀 Publier / Enregistrer dans Firebase Realtime Database
+        </button>
+        <button type="button" class="btn btn-red btn-sm" onclick="supprimerPublicationActuelle()">
+          🗑️ Supprimer cette publication
+        </button>
+      </div>
+      <div id="editModalNotice" class="notice"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getDatabase, ref, push, set, get, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDR7INHKaazaqZt-xIcjk10JFiy58uXKO8",
+      authDomain: "dakproelite.firebaseapp.com",
+      databaseURL: "https://dakproelite-default-rtdb.firebaseio.com",
+      projectId: "dakproelite",
+      storageBucket: "dakproelite.firebasestorage.app",
+      messagingSenderId: "580591769206",
+      appId: "1:580591769206:web:4f67f8aadbf3d051087157"
+    };
+
+    const R2_SIGNER_URL = "https://dakpro-upload-signer.dakproelite-f21.workers.dev/";
+    const R2_BUCKET_NAME = "dakproelite-stockage";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const isSupplierLink = urlParams.get("mode") === "fournisseur";
+    const tokenIdFromUrl = urlParams.get("token") || "";
+    const supplierParamFromUrl = urlParams.get("fournisseur") || "";
+    const DRAFT_STORAGE_KEY = `dakpro_sup_draft_${tokenIdFromUrl || "global"}`;
+
+    let currentAdminUid = "8vNKJ4VTNVOqbFKmzWEkG1Vxxtk1";
+    let verifiedSupplierSession = null;
+    let allPublications = [];
+    let filteredPublications = [];
+    let currentPage = 1;
+    const ITEMS_PER_PAGE = 25;
+
+    if (isSupplierLink) {
+      document.getElementById("adminModeSection").style.display = "none";
+      document.getElementById("adminTopMenu").style.display = "none";
+      document.getElementById("supplierModeSection").style.display = "block";
+      document.getElementById("topBrand").innerText = "DAKPRO ÉLITE — Portail Fournisseur";
+    } else {
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) return;
+        currentAdminUid = user.uid;
+        try {
+          const roleSnap = await get(ref(db, `users/${user.uid}/role`));
+          if (roleSnap.exists()) {
+            const r = String(roleSnap.val()).toLowerCase().trim();
+            if (r !== "administration" && r !== "admin") {
+              console.warn("Rôle non administrateur détecté :", r);
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      });
+      chargerCodesActifs();
+      chargerSoumissionsEnAttente();
+      chargerToutesLesPublications();
+    }
+
+    // =========================================================================
+    // REDIRECTION / FILTRAGE PAR NOM DE FOURNISSEUR CLIQUABLE
+    // =========================================================================
+    window.allerAuxPublicationsFournisseur = function (nomFournisseur) {
+      if (!nomFournisseur) return;
+      const pubTabBtn = document.getElementById("tab-btn-publications");
+      switchTab("tab-publications", pubTabBtn);
+
+      const select = document.getElementById("filterSupplierSelect");
+      const existsOption = Array.from(select.options).some(opt => opt.value === nomFournisseur);
+      if (!existsOption) {
+        const opt = document.createElement("option");
+        opt.value = nomFournisseur;
+        opt.textContent = nomFournisseur;
+        select.appendChild(opt);
+      }
+      select.value = nomFournisseur;
+      document.getElementById("searchPubInput").value = "";
+      filtrerPublications();
+
+      // Mise à jour propre de l'URL sans recharger la page
+      const nextUrl = `${window.location.pathname}?fournisseur=${encodeURIComponent(nomFournisseur)}`;
+      window.history.replaceState({}, "", nextUrl);
+      document.getElementById("tab-publications").scrollIntoView({ behavior: "smooth" });
+    };
+
+    // =========================================================================
+    // COMPRESSION WEBP & UPLOAD CLOUDFLARE R2
+    // =========================================================================
+    async function convertirEnWebP(file, maxWidth = 1000, quality = 0.8) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error("Échec conversion WebP"));
+            }, "image/webp", quality);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploaderVersCloudflareR2(fileOrBlob, r2Key) {
+      const webpBlob = fileOrBlob.type === "image/webp" ? fileOrBlob : await convertirEnWebP(fileOrBlob);
+      const sep = R2_SIGNER_URL.includes("?") ? "&" : "?";
+      const uploadEndpoint = `${R2_SIGNER_URL}${sep}key=${encodeURIComponent(r2Key)}`;
+
+      const res = await fetch(uploadEndpoint, {
+        method: "PUT",
+        headers: { "Content-Type": "image/webp" },
+        body: webpBlob
+      });
+
+      if (!res.ok) {
+        throw new Error(`Erreur R2 (${res.status}) lors de l'envoi de ${r2Key}`);
+      }
+      return uploadEndpoint;
+    }
+
+    function formaterDateHeure() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, "0");
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const min = String(now.getMinutes()).padStart(2, "0");
+      return {
+        datePublication: `${dd}/${mm}/${yyyy}`,
+        heurePublication: `${hh}:${min}`,
+        createdAt: Date.now()
+      };
+    }
+
+    // =========================================================================
+    // PORTAIL FOURNISSEUR : CODE SECRET + BROUILLON + 40+ VARIANTES
+    // =========================================================================
+    window.verifierCodeFournisseur = async function () {
+      const codeSaisi = document.getElementById("unlockCodeInput").value.trim();
+      const notice = document.getElementById("unlockNotice");
+
+      if (!codeSaisi) {
+        notice.className = "notice err";
+        notice.innerText = "Veuillez saisir votre code d'accès.";
+        return;
+      }
+
+      try {
+        if (tokenIdFromUrl) {
+          const snap = await get(ref(db, `codes_fournisseurs/${tokenIdFromUrl}`));
+          if (snap.exists() && snap.val().actif !== false && snap.val().codeSecret === codeSaisi) {
+            verifiedSupplierSession = { tokenId: tokenIdFromUrl, ...snap.val() };
+          }
+        } else {
+          const allCodesSnap = await get(ref(db, "codes_fournisseurs"));
+          if (allCodesSnap.exists()) {
+            Object.entries(allCodesSnap.val()).forEach(([id, val]) => {
+              if (val.actif !== false && val.codeSecret === codeSaisi) {
+                verifiedSupplierSession = { tokenId: id, ...val };
+              }
+            });
+          }
+        }
+
+        if (!verifiedSupplierSession) {
+          notice.className = "notice err";
+          notice.innerText = "Code d'accès invalide ou désactivé.";
+          return;
+        }
+
+        document.getElementById("supplierLockScreen").style.display = "none";
+        document.getElementById("supplierUnlockedForm").style.display = "block";
+        document.getElementById("supplierHeaderBadge").style.display = "inline-block";
+
+        const restored = restaurerBrouillonLocal();
+        if (!restored) {
+          if (verifiedSupplierSession.label) {
+            document.getElementById("supFullName").value = verifiedSupplierSession.label;
+          }
+          window.synchroniserNomFournisseur();
+          window.ajouterBlocProduit();
+        }
+      } catch (err) {
+        console.error(err);
+        notice.className = "notice err";
+        notice.innerText = "Erreur de vérification réseau.";
+      }
+    };
+
+    window.synchroniserNomFournisseur = function () {
+      const nom = document.getElementById("supFullName").value.trim() || "Non renseigné";
+      document.getElementById("supplierHeaderBadge").innerText = `Fournisseur : ${nom}`;
+      document.querySelectorAll(".supplier-tag-inline").forEach((el) => {
+        el.innerText = `Fournisseur : ${nom}`;
+      });
+    };
+
+    let productBlockCounter = 0;
+
+    window.ajouterBlocProduit = function (presetData = null) {
+      productBlockCounter++;
+      const idx = productBlockCounter;
+      const nomFournisseur = document.getElementById("supFullName").value.trim() || "Non renseigné";
+      const container = document.getElementById("supplierProductsContainer");
+
+      const block = document.createElement("div");
+      block.className = "product-card";
+      block.id = `prod-block-${idx}`;
+      block.dataset.prodIdx = String(idx);
+      block.innerHTML = `
+        <div class="product-card-header">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong style="color:var(--gold);">Produit #${idx}</strong>
+            <span class="supplier-tag-inline">Fournisseur : ${nomFournisseur}</span>
+            <span class="badge badge-amber" id="var-counter-${idx}">0 variante(s)</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="dupliquerBlocProduit(${idx})">📋 Dupliquer</button>
+            ${idx > 1 ? `<button type="button" class="btn btn-red btn-sm" onclick="document.getElementById('prod-block-${idx}').remove(); sauvegarderBrouillonLocal();">Supprimer</button>` : ""}
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="form-group">
+            <label>Titre / Nom du produit *</label>
+            <input type="text" class="f-titre" value="${presetData?.titre || ""}" placeholder="Ex: Sandales Femme Talons Hauts" oninput="sauvegarderBrouillonLocal()" required>
+          </div>
+          <div class="form-group">
+            <label>Catégorie *</label>
+            <input type="text" class="f-categorie" value="${presetData?.categorie || ""}" placeholder="Ex: Talons, Sandales & Escarpins" oninput="sauvegarderBrouillonLocal()" required>
+          </div>
+          <div class="form-group">
+            <label>Sous-catégorie</label>
+            <input type="text" class="f-sous-categorie" value="${presetData?.sousCategorie || ""}" placeholder="Ex: Sandales d'été" oninput="sauvegarderBrouillonLocal()">
+          </div>
+          <div class="form-group">
+            <label>Prix de base fournisseur (FCFA) *</label>
+            <input type="number" class="f-prix-base" value="${presetData?.prixBase || ""}" placeholder="Ex: 4742" min="1" oninput="sauvegarderBrouillonLocal()" required>
+          </div>
+          <div class="form-group">
+            <label>Image principale (Envoi R2 WebP) *</label>
+            <input type="file" class="f-image-file" accept="image/*" required>
+          </div>
+          <div class="form-group">
+            <label>Description / Aperçu texte</label>
+            <input type="text" class="f-description" value="${presetData?.apercuTexte || ""}" placeholder="Matière, origine, détails..." oninput="sauvegarderBrouillonLocal()">
+          </div>
+        </div>
+
+        <div class="variants-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:13px; color:var(--gold);">🎨 Variantes du produit (Tailles / Couleurs — 40+ variantes)</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="genererLotVariantes(${idx})">⚡ Générer en lot (10, 20, 40+)</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="appliquerPrixBaseVariantes(${idx})">💲 Appliquer prix base</button>
+              <button type="button" class="btn btn-blue btn-sm" onclick="ajouterLigneVariante(${idx})">+ Ajouter 1 variante</button>
+            </div>
+          </div>
+          <div class="variants-list" id="variants-list-${idx}"></div>
+        </div>
+      `;
+      container.appendChild(block);
+
+      const varsToLoad = Array.isArray(presetData?.variantes) && presetData.variantes.length > 0
+        ? presetData.variantes
+        : [{ nom: "", prix: "", stock: "10" }];
+
+      const frag = document.createDocumentFragment();
+      varsToLoad.forEach(v => {
+        frag.appendChild(creerElementVariante(v.nom || "", v.prix || "", v.stock || "10"));
+      });
+      document.getElementById(`variants-list-${idx}`).appendChild(frag);
+      mettreAJourCompteurVariantes(idx);
+    };
+
+    function creerElementVariante(presetNom = "", presetPrix = "", presetStock = "10") {
+      const row = document.createElement("div");
+      row.className = "variant-row";
+      row.innerHTML = `
+        <input type="text" class="v-nom" placeholder="Nom variante (Ex: Noir - Taille 39)" value="${presetNom}" oninput="sauvegarderBrouillonLocal()">
+        <input type="number" class="v-prix" placeholder="Prix FCFA (optionnel)" value="${presetPrix}" oninput="sauvegarderBrouillonLocal()">
+        <input type="number" class="v-stock" placeholder="Stock" value="${presetStock}" min="0" oninput="sauvegarderBrouillonLocal()">
+        <input type="file" class="v-img-file" accept="image/*" title="Image spécifique variante (optionnel)">
+        <button type="button" class="btn btn-red btn-sm" onclick="const list = this.parentElement.parentElement; const pIdx = list.id.replace('variants-list-', ''); this.parentElement.remove(); mettreAJourCompteurVariantes(pIdx); sauvegarderBrouillonLocal();">✖</button>
+      `;
+      return row;
+    }
+
+    window.ajouterLigneVariante = function (prodIdx, presetNom = "", presetPrix = "", presetStock = "10") {
+      const list = document.getElementById(`variants-list-${prodIdx}`);
+      if (!list) return;
+      list.appendChild(creerElementVariante(presetNom, presetPrix, presetStock));
+      mettreAJourCompteurVariantes(prodIdx);
+      sauvegarderBrouillonLocal();
+    };
+
+    window.genererLotVariantes = function (prodIdx) {
+      const saisie = prompt("Saisissez les noms des variantes séparés par une virgule (vous pouvez en mettre 10, 20 ou 40+ d'un coup) :\nExemple : 36, 37, 38, 39, 40, 41, 42...");
+      if (!saisie) return;
+      const items = saisie.split(",").map(s => s.trim()).filter(Boolean);
+      const list = document.getElementById(`variants-list-${prodIdx}`);
+      const frag = document.createDocumentFragment();
+      items.forEach(nom => frag.appendChild(creerElementVariante(nom, "", "10")));
+      list.appendChild(frag);
+      mettreAJourCompteurVariantes(prodIdx);
+      sauvegarderBrouillonLocal();
+    };
+
+    window.appliquerPrixBaseVariantes = function (prodIdx) {
+      const block = document.getElementById(`prod-block-${prodIdx}`);
+      const prixBase = block?.querySelector(".f-prix-base")?.value;
+      if (!prixBase) return;
+      block.querySelectorAll(".v-prix").forEach(inp => { inp.value = prixBase; });
+      sauvegarderBrouillonLocal();
+    };
+
+    window.dupliquerBlocProduit = function (prodIdx) {
+      const block = document.getElementById(`prod-block-${prodIdx}`);
+      if (!block) return;
+      const vars = [];
+      block.querySelectorAll(".variant-row").forEach(r => {
+        vars.push({
+          nom: r.querySelector(".v-nom").value,
+          prix: r.querySelector(".v-prix").value,
+          stock: r.querySelector(".v-stock").value
+        });
+      });
+      window.ajouterBlocProduit({
+        titre: block.querySelector(".f-titre").value,
+        categorie: block.querySelector(".f-categorie").value,
+        sousCategorie: block.querySelector(".f-sous-categorie").value,
+        prixBase: block.querySelector(".f-prix-base").value,
+        apercuTexte: block.querySelector(".f-description").value,
+        variantes: vars
+      });
+      sauvegarderBrouillonLocal();
+    };
+
+    window.mettreAJourCompteurVariantes = function (prodIdx) {
+      const count = document.querySelectorAll(`#variants-list-${prodIdx} .variant-row`).length;
+      const badge = document.getElementById(`var-counter-${prodIdx}`);
+      if (badge) badge.innerText = `${count} variante(s)`;
+    };
+
+    window.sauvegarderBrouillonLocal = function () {
+      if (!isSupplierLink) return;
+      try {
+        const blocksData = [];
+        document.querySelectorAll("#supplierProductsContainer .product-card").forEach(block => {
+          const vars = [];
+          block.querySelectorAll(".variant-row").forEach(r => {
+            vars.push({
+              nom: r.querySelector(".v-nom").value,
+              prix: r.querySelector(".v-prix").value,
+              stock: r.querySelector(".v-stock").value
+            });
+          });
+          blocksData.push({
+            titre: block.querySelector(".f-titre").value,
+            categorie: block.querySelector(".f-categorie").value,
+            sousCategorie: block.querySelector(".f-sous-categorie").value,
+            prixBase: block.querySelector(".f-prix-base").value,
+            apercuTexte: block.querySelector(".f-description").value,
+            variantes: vars
+          });
+        });
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+          supFullName: document.getElementById("supFullName").value,
+          supPhone: document.getElementById("supPhone").value,
+          supCity: document.getElementById("supCity").value,
+          blocks: blocksData
+        }));
+      } catch (e) {
+        // Ignorer si quota localStorage atteint
+      }
+    };
+
+    function restaurerBrouillonLocal() {
+      try {
+        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!raw) return false;
+        const draft = JSON.parse(raw);
+        if (!draft.blocks || draft.blocks.length === 0) return false;
+        document.getElementById("supFullName").value = draft.supFullName || "";
+        document.getElementById("supPhone").value = draft.supPhone || "";
+        document.getElementById("supCity").value = draft.supCity || "";
+        window.synchroniserNomFournisseur();
+        document.getElementById("supplierProductsContainer").innerHTML = "";
+        productBlockCounter = 0;
+        draft.blocks.forEach(b => window.ajouterBlocProduit(b));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    window.effacerBrouillonLocal = function () {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      document.getElementById("supplierProductsContainer").innerHTML = "";
+      productBlockCounter = 0;
+      window.ajouterBlocProduit();
+    };
+
+    window.soumettreTousLesProduits = async function () {
+      const supName = document.getElementById("supFullName").value.trim();
+      const supPhone = document.getElementById("supPhone").value.trim();
+      const supCity = document.getElementById("supCity").value.trim();
+      const notice = document.getElementById("supplierSubmitNotice");
+
+      if (!supName || !supPhone || !supCity) {
+        notice.className = "notice err";
+        notice.innerText = "Veuillez remplir votre nom complet, téléphone et ville en tête du formulaire.";
+        return;
+      }
+
+      const blocks = document.querySelectorAll("#supplierProductsContainer .product-card");
+      if (blocks.length === 0) return;
+
+      const btn = document.getElementById("btnPublishSupplier");
+      btn.disabled = true;
+      btn.innerText = "⏳ Compression WebP & Envoi R2 en cours...";
+
+      try {
+        const margePct = Number(verifiedSupplierSession?.margePourcentage ?? 30);
+        const dateInfo = formaterDateHeure();
+        const batchSubRef = push(ref(db, "soumissions_fournisseurs_attente"));
+        const produitsPrepares = [];
+
+        for (const block of blocks) {
+          const titre = block.querySelector(".f-titre").value.trim();
+          const categorie = block.querySelector(".f-categorie").value.trim() || "Catalogue Fournisseur";
+          const sousCategorie = block.querySelector(".f-sous-categorie").value.trim() || categorie;
+          const prixBase = Number(block.querySelector(".f-prix-base").value);
+          const apercuTexte = block.querySelector(".f-description").value.trim();
+          const imageFile = block.querySelector(".f-image-file").files[0];
+
+          if (!titre || !prixBase || !imageFile) {
+            throw new Error("Chaque produit doit avoir un titre, un prix de base FCFA et une image principale.");
+          }
+
+          const futurePubRef = push(ref(db, "publications"));
+          const pubId = futurePubRef.key;
+          const mainR2Key = `publications/${pubId}/image.webp`;
+          const mainImageUrl = await uploaderVersCloudflareR2(imageFile, mainR2Key);
+
+          const variantRows = block.querySelectorAll(".variant-row");
+          const variantesObj = {};
+          let vIndex = 0;
+
+          for (const vRow of variantRows) {
+            const vNom = vRow.querySelector(".v-nom").value.trim();
+            if (!vNom) continue;
+            const vPrixBase = Number(vRow.querySelector(".v-prix").value) || prixBase;
+            const vPrixFinal = Math.round(vPrixBase * (1 + margePct / 100));
+            const vStock = Number(vRow.querySelector(".v-stock").value) || 0;
+            const vFile = vRow.querySelector(".v-img-file").files[0];
+
+            let vImageUrl = mainImageUrl;
+            let vR2Key = mainR2Key;
+            if (vFile) {
+              vR2Key = `publications/${pubId}/var_${vIndex}.webp`;
+              vImageUrl = await uploaderVersCloudflareR2(vFile, vR2Key);
+            }
+
+            variantesObj[`var_${vIndex}`] = {
+              id: `${pubId}_v${vIndex}`,
+              nom: vNom,
+              prixBase: vPrixBase,
+              prix: vPrixFinal,
+              devise: "FCFA",
+              stock: vStock,
+              image: vImageUrl,
+              r2Key: vR2Key
+            };
+            vIndex++;
+          }
+
+          const prixFinal = Math.round(prixBase * (1 + margePct / 100));
+
+          produitsPrepares.push({
+            id: pubId,
+            actif: true,
+            apercuTexte: apercuTexte,
+            categorie: categorie,
+            sousCategorie: sousCategorie,
+            createdAt: dateInfo.createdAt,
+            createdBy: verifiedSupplierSession?.tokenId || "fournisseur_externe",
+            datePublication: dateInfo.datePublication,
+            heurePublication: dateInfo.heurePublication,
+            devise: "FCFA",
+            fournisseur: supName,
+            vendeurNom: supName,
+            vendeurTelephone: supPhone,
+            vendeurVille: supCity,
+            vendeurId: verifiedSupplierSession?.tokenId || "fournisseur_externe",
+            image: mainImageUrl,
+            imageUrl: mainImageUrl,
+            isFlash: false,
+            isRecommande: false,
+            lienAffiliation: `https://admin.dakproelite.com/administration.html?produit=${pubId}`,
+            margePourcentage: margePct,
+            nom: titre,
+            nom_en: titre,
+            titre: titre,
+            prixBase: prixBase,
+            prix: prixFinal,
+            r2Bucket: R2_BUCKET_NAME,
+            r2Key: mainR2Key,
+            stockage: "r2",
+            texteR2Key: "",
+            texteUrl: "",
+            variantes: variantesObj
+          });
+        }
+
+        await set(batchSubRef, {
+          fournisseur: {
+            nom: supName,
+            telephone: supPhone,
+            ville: supCity,
+            tokenId: verifiedSupplierSession?.tokenId || ""
+          },
+          produits: produitsPrepares,
+          statut: "EN_ATTENTE_VALIDATION",
+          dateEnvoi: Date.now()
+        });
+
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+        notice.className = "notice ok";
+        notice.innerText = `✅ Succès ! ${produitsPrepares.length} produit(s) et leurs variantes ont été envoyés sur Cloudflare R2 et transmis à DAKPRO ÉLITE.`;
+        document.getElementById("supplierProductsContainer").innerHTML = "";
+        productBlockCounter = 0;
+        window.ajouterBlocProduit();
+      } catch (err) {
+        console.error(err);
+        notice.className = "notice err";
+        notice.innerText = err.message || "Erreur lors de l'envoi.";
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🚀 Valider et envoyer vers DAKPRO ÉLITE";
+      }
+    };
+
+    // =========================================================================
+    // LOGIQUE ADMIN : CODES OBLIGATOIRES, VALIDATION & 1000+ PUBLICATIONS
+    // =========================================================================
+    window.switchTab = function (tabId, btnEl) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.style.display = "none");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById(tabId).style.display = "block";
+      if (btnEl) btnEl.classList.add("active");
+    };
+
+    window.enregistrerEtCopierLien = async function () {
+      const label = document.getElementById("adminSupLabel").value.trim();
+      const codeSecret = document.getElementById("adminSupSecretCode").value.trim();
+      const marge = Number(document.getElementById("adminDefaultMargin").value) || 30;
+      const notice = document.getElementById("adminLinkNotice");
+
+      if (!label || !codeSecret) {
+        notice.className = "notice err";
+        notice.innerText = "Obligatoire : saisissez le nom du fournisseur ET son code secret avant de copier le lien.";
+        return;
+      }
+
+      try {
+        const newCodeRef = push(ref(db, "codes_fournisseurs"));
+        await set(newCodeRef, {
+          label,
+          codeSecret,
+          margePourcentage: marge,
+          actif: true,
+          createdAt: Date.now()
+        });
+
+        const baseUrl = window.location.origin + window.location.pathname;
+        const link = `${baseUrl}?mode=fournisseur&token=${newCodeRef.key}`;
+        document.getElementById("generatedLinkOutput").value = link;
+
+        const messageACopier = `Bonjour ${label},\nVoici votre lien DAKPRO ÉLITE pour ajouter vos produits et variantes :\n${link}\n\n🔐 Votre code d'accès obligatoire : ${codeSecret}`;
+
+        await navigator.clipboard.writeText(messageACopier);
+        notice.className = "notice ok";
+        notice.innerText = "✅ Code enregistré et message complet (Lien + Code d'accès) copié dans le presse-papiers !";
+      } catch (err) {
+        console.error(err);
+        notice.className = "notice err";
+        notice.innerText = "Erreur lors de la création du code.";
+      }
+    };
+
+    function chargerCodesActifs() {
+      onValue(ref(db, "codes_fournisseurs"), (snap) => {
+        const container = document.getElementById("activeCodesList");
+        if (!snap.exists()) {
+          container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucun code créé.</p>`;
+          return;
+        }
+        container.innerHTML = "";
+        Object.entries(snap.val()).reverse().forEach(([id, item]) => {
+          const baseUrl = window.location.origin + window.location.pathname;
+          const link = `${baseUrl}?mode=fournisseur&token=${id}`;
+          const safeName = (item.label || "").replace(/'/g, "\\'");
+          const div = document.createElement("div");
+          div.className = "pub-item";
+          div.innerHTML = `
+            <div>
+              <button type="button" class="supplier-link-btn" onclick="allerAuxPublicationsFournisseur('${safeName}')">${item.label}</button>
+              • Code : <span style="color:var(--gold); font-weight:800;">${item.codeSecret}</span>
+              <div style="font-size:12px; color:var(--muted);">Marge : ${item.margePourcentage}% • Lien : ${link}</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="allerAuxPublicationsFournisseur('${safeName}')">📂 Publications</button>
+              <button class="btn btn-blue btn-sm" onclick="navigator.clipboard.writeText('${link}\\nCode : ${item.codeSecret}')">📋 Copier</button>
+              <button class="btn btn-red btn-sm" onclick="supprimerCode('${id}')">Supprimer</button>
+            </div>
+          `;
+          container.appendChild(div);
+        });
+      });
+    }
+
+    window.supprimerCode = async function (id) {
+      await remove(ref(db, `codes_fournisseurs/${id}`));
+    };
+
+    function chargerSoumissionsEnAttente() {
+      onValue(ref(db, "soumissions_fournisseurs_attente"), (snap) => {
+        const listEl = document.getElementById("pendingQueueList");
+        const countBadge = document.getElementById("pendingCountBadge");
+
+        if (!snap.exists()) {
+          countBadge.innerText = "0";
+          listEl.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune soumission en attente.</p>`;
+          return;
+        }
+
+        const entries = Object.entries(snap.val());
+        countBadge.innerText = String(entries.length);
+        listEl.innerHTML = "";
+
+        entries.forEach(([subId, sub]) => {
+          const prods = Array.isArray(sub.produits) ? sub.produits : [];
+          const supNom = sub.fournisseur?.nom || "Fournisseur";
+          const safeSupNom = supNom.replace(/'/g, "\\'");
+          const div = document.createElement("div");
+          div.className = "product-card";
+          div.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div>
+                <strong style="color:var(--gold); font-size:15px;">🏢 <button type="button" class="supplier-link-btn" onclick="allerAuxPublicationsFournisseur('${safeSupNom}')">${supNom}</button></strong>
+                <span style="color:var(--muted); font-size:12.5px;"> • ${sub.fournisseur?.telephone || ""} • ${sub.fournisseur?.ville || ""}</span>
+              </div>
+              <span class="badge badge-amber">${prods.length} produit(s)</span>
+            </div>
+            ${prods.map(p => {
+              const nbVar = p.variantes ? Object.keys(p.variantes).length : 0;
+              return `
+                <div class="pub-item">
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <img src="${p.image}" class="pub-thumb" alt="">
+                    <div>
+                      <strong>${p.titre}</strong> (${p.categorie})<br>
+                      <span style="font-size:12.5px; color:var(--muted);">Base : ${Number(p.prixBase || 0).toLocaleString("fr-FR")} FCFA → Vente : <strong style="color:var(--success);">${Number(p.prix || 0).toLocaleString("fr-FR")} FCFA</strong> • ${nbVar} variante(s)</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+            <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+              <button class="btn btn-green" onclick="publierSoumissionDansPublications('${subId}')">✅ Valider et publier dans \`publications\`</button>
+              <button class="btn btn-red" onclick="rejeterSoumission('${subId}')">✖ Rejeter</button>
+            </div>
+          `;
+          listEl.appendChild(div);
+        });
+      });
+    }
+
+    window.publierSoumissionDansPublications = async function (subId) {
+      const snap = await get(ref(db, `soumissions_fournisseurs_attente/${subId}`));
+      if (!snap.exists()) return;
+      const sub = snap.val();
+      const prods = Array.isArray(sub.produits) ? sub.produits : [];
+
+      for (const p of prods) {
+        const targetId = p.id || push(ref(db, "publications")).key;
+        await set(ref(db, `publications/${targetId}`), {
+          ...p,
+          id: targetId,
+          createdBy: currentAdminUid
+        });
+      }
+      await remove(ref(db, `soumissions_fournisseurs_attente/${subId}`));
+    };
+
+    window.rejeterSoumission = async function (subId) {
+      await remove(ref(db, `soumissions_fournisseurs_attente/${subId}`));
+    };
+
+    function chargerToutesLesPublications() {
+      onValue(ref(db, "publications"), (snap) => {
+        if (!snap.exists()) {
+          allPublications = [];
+          document.getElementById("pubCountBadge").innerText = "0";
+          filtrerPublications();
+          return;
+        }
+
+        const raw = snap.val();
+        allPublications = Object.entries(raw).map(([key, val]) => ({
+          id: key,
+          ...val
+        })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        document.getElementById("pubCountBadge").innerText = String(allPublications.length);
+
+        const suppliers = [...new Set(allPublications.map(p => p.fournisseur || p.vendeurNom).filter(Boolean))].sort();
+        const select = document.getElementById("filterSupplierSelect");
+        const prevVal = supplierParamFromUrl || select.value;
+        select.innerHTML = `<option value="">Tous les fournisseurs (${suppliers.length})</option>` +
+          suppliers.map(s => `<option value="${s}">${s}</option>`).join("");
+        if (prevVal) {
+          select.value = prevVal;
+          if (supplierParamFromUrl) {
+            switchTab("tab-publications", document.getElementById("tab-btn-publications"));
+          }
+        }
+
+        filtrerPublications();
+      });
+    }
+
+    window.filtrerPublications = function () {
+      const q = document.getElementById("searchPubInput").value.trim().toLowerCase();
+      const supFilter = document.getElementById("filterSupplierSelect").value;
+      const statusFilter = document.getElementById("filterStatusSelect").value;
+
+      filteredPublications = allPublications.filter((p) => {
+        const matchQuery = !q ||
+          (p.titre || "").toLowerCase().includes(q) ||
+          (p.nom || "").toLowerCase().includes(q) ||
+          (p.id || "").toLowerCase().includes(q) ||
+          (p.fournisseur || "").toLowerCase().includes(q) ||
+          (p.categorie || "").toLowerCase().includes(q);
+
+        const matchSup = !supFilter || (p.fournisseur === supFilter || p.vendeurNom === supFilter);
+        const matchStatus = !statusFilter || String(Boolean(p.actif)) === statusFilter;
+
+        return matchQuery && matchSup && matchStatus;
+      });
+
+      currentPage = 1;
+      afficherPagePublications();
+    };
+
+    window.changerPage = function (delta) {
+      const totalPages = Math.max(1, Math.ceil(filteredPublications.length / ITEMS_PER_PAGE));
+      currentPage = Math.min(totalPages, Math.max(1, currentPage + delta));
+      afficherPagePublications();
+    };
+
+    function afficherPagePublications() {
+      const container = document.getElementById("publicationsListContainer");
+      const statsBar = document.getElementById("publicationsStatsBar");
+      const totalPages = Math.max(1, Math.ceil(filteredPublications.length / ITEMS_PER_PAGE));
+
+      statsBar.innerText = `Affichage de ${filteredPublications.length} publication(s) sur ${allPublications.length} au total`;
+      document.getElementById("pageIndicator").innerText = `Page ${currentPage} / ${totalPages}`;
+      document.getElementById("prevPageBtn").disabled = currentPage <= 1;
+      document.getElementById("nextPageBtn").disabled = currentPage >= totalPages;
+
+      const start = (currentPage - 1) * ITEMS_PER_PAGE;
+      const slice = filteredPublications.slice(start, start + ITEMS_PER_PAGE);
+
+      if (slice.length === 0) {
+        container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Aucune publication trouvée pour ces critères.</p>`;
+        return;
+      }
+
+      container.innerHTML = slice.map((p) => {
+        const nbVar = p.variantes ? Object.keys(p.variantes).length : 0;
+        const supNom = p.fournisseur || p.vendeurNom || "N/A";
+        const safeSupNom = supNom.replace(/'/g, "\\'");
+        return `
+          <div class="pub-item">
+            <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:240px;">
+              <img src="${p.image || p.imageUrl || ""}" class="pub-thumb" alt="">
+              <div>
+                <div style="font-weight:700; font-size:14px;">${p.titre || p.nom || "Sans titre"}</div>
+                <div style="font-size:12px; color:var(--muted);">
+                  Fournisseur : <button type="button" class="supplier-link-btn" onclick="allerAuxPublicationsFournisseur('${safeSupNom}')">${supNom}</button> •
+                  Prix : <strong style="color:var(--gold);">${Number(p.prix || 0).toLocaleString("fr-FR")} ${p.devise || "FCFA"}</strong>
+                  (Base: ${Number(p.prixBase || 0).toLocaleString("fr-FR")} • Marge: ${p.margePourcentage ?? 30}%) •
+                  ${nbVar} variante(s)
+                </div>
+                <div style="font-size:11px; color:#71717a;">ID : ${p.id}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="badge ${p.actif ? "badge-green" : "badge-amber"}">${p.actif ? "Actif" : "Inactif"}</span>
+              <button class="btn btn-gold btn-sm" onclick="ouvrirModalEdition('${p.id}')">✏️ Modifier / Marge</button>
+              <button class="btn btn-red btn-sm" onclick="supprimerPublicationRapide('${p.id}')">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.supprimerPublicationRapide = async function (pubId) {
+      if (!confirm("Supprimer définitivement cette publication de Firebase Realtime Database ?")) return;
+      await remove(ref(db, `publications/${pubId}`));
+    };
+
+    window.ouvrirModalEdition = function (pubId) {
+      const pub = allPublications.find(item => item.id === pubId);
+      if (!pub) return;
+
+      document.getElementById("editPubId").value = pub.id;
+      document.getElementById("editTitre").value = pub.titre || pub.nom || "";
+      document.getElementById("editFournisseur").value = pub.fournisseur || pub.vendeurNom || "";
+      document.getElementById("editCategorie").value = pub.categorie || "";
+      document.getElementById("editSousCategorie").value = pub.sousCategorie || "";
+      document.getElementById("editPrixBase").value = pub.prixBase || 0;
+      document.getElementById("editMarge").value = pub.margePourcentage ?? 30;
+      document.getElementById("editPrixFinal").value = pub.prix || 0;
+      document.getElementById("editActif").value = String(Boolean(pub.actif));
+      document.getElementById("editImageUrl").value = pub.image || pub.imageUrl || "";
+      document.getElementById("editApercuTexte").value = pub.apercuTexte || "";
+      document.getElementById("editNewImageFile").value = "";
+      document.getElementById("editModalNotice").style.display = "none";
+
+      const vList = document.getElementById("editVariantsList");
+      vList.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      if (pub.variantes && typeof pub.variantes === "object") {
+        Object.entries(pub.variantes).forEach(([vKey, vVal]) => {
+          frag.appendChild(creerLigneVarianteEdition(vVal.nom || vKey, vVal.prix || pub.prix || 0, vVal.stock ?? 0, vVal.image || ""));
+        });
+      }
+      vList.appendChild(frag);
+      majCompteurEdition();
+      mettreAJourResumeCalcul();
+
+      document.getElementById("editPubModal").style.display = "flex";
+    };
+
+    function creerLigneVarianteEdition(nom = "", prix = "", stock = "10", img = "") {
+      const row = document.createElement("div");
+      row.className = "variant-row";
+      row.innerHTML = `
+        <input type="text" class="ev-nom" placeholder="Nom variante" value="${nom}">
+        <input type="number" class="ev-prix" placeholder="Prix FCFA" value="${prix}">
+        <input type="number" class="ev-stock" placeholder="Stock" value="${stock}">
+        <input type="text" class="ev-img" placeholder="URL image" value="${img}">
+        <button type="button" class="btn btn-red btn-sm" onclick="this.parentElement.remove(); majCompteurEdition();">✖</button>
+      `;
+      return row;
+    }
+
+    window.majCompteurEdition = function () {
+      const c = document.querySelectorAll("#editVariantsList .variant-row").length;
+      document.getElementById("editVarCount").innerText = String(c);
+    };
+
+    window.appliquerMargeRapide = function (pct) {
+      document.getElementById("editMarge").value = pct;
+      window.recalculerPrixEdition();
+    };
+
+    window.recalculerPrixEdition = function () {
+      const base = Number(document.getElementById("editPrixBase").value) || 0;
+      const marge = Number(document.getElementById("editMarge").value) || 0;
+      const finalPrice = Math.round(base * (1 + marge / 100));
+      document.getElementById("editPrixFinal").value = finalPrice;
+      mettreAJourResumeCalcul();
+    };
+
+    window.mettreAJourResumeCalcul = function () {
+      const base = Number(document.getElementById("editPrixBase").value) || 0;
+      const marge = Number(document.getElementById("editMarge").value) || 0;
+      const finalPrice = Number(document.getElementById("editPrixFinal").value) || 0;
+      document.getElementById("liveCalcSummary").innerText =
+        `Base : ${base.toLocaleString("fr-FR")} FCFA + Marge : ${marge}% = ${finalPrice.toLocaleString("fr-FR")} FCFA`;
+    };
+
+    window.appliquerPrixFinalAuxVariantesEdition = function () {
+      const pFinal = document.getElementById("editPrixFinal").value;
+      if (!pFinal) return;
+      document.querySelectorAll("#editVariantsList .ev-prix").forEach(inp => { inp.value = pFinal; });
+    };
+
+    window.fermerModalEdition = function () {
+      document.getElementById("editPubModal").style.display = "none";
+    };
+
+    window.ajouterVarianteEdition = function (nom = "", prix = "", stock = "10", img = "") {
+      document.getElementById("editVariantsList").appendChild(creerLigneVarianteEdition(nom, prix, stock, img));
+      majCompteurEdition();
+    };
+
+    window.sauvegarderEditionPublication = async function () {
+      const pubId = document.getElementById("editPubId").value;
+      const notice = document.getElementById("editModalNotice");
+      const btn = document.getElementById("btnSavePubEdit");
+
+      btn.disabled = true;
+      btn.innerText = "Enregistrement...";
+
+      try {
+        let imageUrl = document.getElementById("editImageUrl").value.trim();
+        const newFile = document.getElementById("editNewImageFile").files[0];
+        const r2Key = `publications/${pubId}/image.webp`;
+
+        if (newFile) {
+          imageUrl = await uploaderVersCloudflareR2(newFile, r2Key);
+        }
+
+        const variantesObj = {};
+        document.querySelectorAll("#editVariantsList .variant-row").forEach((row, idx) => {
+          const vNom = row.querySelector(".ev-nom").value.trim();
+          if (!vNom) return;
+          variantesObj[`var_${idx}`] = {
+            id: `${pubId}_v${idx}`,
+            nom: vNom,
+            prix: Number(row.querySelector(".ev-prix").value) || Number(document.getElementById("editPrixFinal").value),
+            devise: "FCFA",
+            stock: Number(row.querySelector(".ev-stock").value) || 0,
+            image: row.querySelector(".ev-img").value.trim() || imageUrl
+          };
+        });
+
+        const titre = document.getElementById("editTitre").value.trim();
+        const fournisseur = document.getElementById("editFournisseur").value.trim();
+
+        await update(ref(db, `publications/${pubId}`), {
+          titre,
+          nom: titre,
+          fournisseur,
+          vendeurNom: fournisseur,
+          categorie: document.getElementById("editCategorie").value.trim(),
+          sousCategorie: document.getElementById("editSousCategorie").value.trim(),
+          prixBase: Number(document.getElementById("editPrixBase").value) || 0,
+          margePourcentage: Number(document.getElementById("editMarge").value) || 0,
+          prix: Number(document.getElementById("editPrixFinal").value) || 0,
+          devise: "FCFA",
+          actif: document.getElementById("editActif").value === "true",
+          apercuTexte: document.getElementById("editApercuTexte").value.trim(),
+          image: imageUrl,
+          imageUrl: imageUrl,
+          r2Bucket: R2_BUCKET_NAME,
+          r2Key: r2Key,
+          stockage: "r2",
+          variantes: variantesObj
+        });
+
+        notice.className = "notice ok";
+        notice.innerText = "✅ Publication mise à jour avec succès en FCFA dans Firebase Realtime Database !";
+      } catch (err) {
+        console.error(err);
+        notice.className = "notice err";
+        notice.innerText = err.message || "Erreur lors de la sauvegarde.";
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🚀 Publier / Enregistrer dans Firebase Realtime Database";
+      }
+    };
+
+    window.supprimerPublicationActuelle = async function () {
+      const pubId = document.getElementById("editPubId").value;
+      if (!pubId) return;
+      if (!confirm("Supprimer définitivement cette publication de Firebase Realtime Database ?")) return;
+      await remove(ref(db, `publications/${pubId}`));
+      fermerModalEdition();
+    };
+  </script>
+</body>
+</html>
