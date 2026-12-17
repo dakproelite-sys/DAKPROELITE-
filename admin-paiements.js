@@ -2,23 +2,38 @@
  * ============================================================
  * DAKPRO ÉLITE — ADMINISTRATION DES PAIEMENTS
  * Fichier : admin-paiements.js
- * Version : 3.0.0
+ * Version : 3.5.0
  * Firebase Realtime Database
- * DESIGN : NOIR & OR
+ * DESIGN : DAKPRO ÉLITE (SOMBRE + BLANC + OR/JAUNE)
  * ============================================================
  */
 
-import {
-    db,
-    auth,
-    ref,
-    get,
-    set,
-    push,
-    update,
-    onValue,
-    runTransaction
-} from "./firebase-config.js";
+let db = null;
+let auth = null;
+let ref = null;
+let get = null;
+let set = null;
+let push = null;
+let update = null;
+let onValue = null;
+let onAuthStateChanged = null;
+let firebaseReady = false;
+
+try {
+    const fbModule = await import("./firebase-config.js");
+    db = fbModule.db;
+    auth = fbModule.auth;
+    ref = fbModule.ref;
+    get = fbModule.get;
+    set = fbModule.set;
+    push = fbModule.push;
+    update = fbModule.update;
+    onValue = fbModule.onValue;
+    onAuthStateChanged = fbModule.onAuthStateChanged;
+    firebaseReady = Boolean(db && auth && ref && get);
+} catch (_err) {
+    firebaseReady = false;
+}
 
 (function () {
     "use strict";
@@ -28,6 +43,10 @@ import {
     // ========================================================
 
     const CONFIG = {
+
+        containerId: "admin-paiements",
+        panelId: "dakpro-panel",
+        styleId: "dakpro-admin-paiements-styles",
 
         firebase: {
             ordersPath: "commandes",
@@ -45,10 +64,19 @@ import {
         currency: "FCFA",
 
         theme: {
-            black: "#080808",
-            gold: "#D4AF37",
-            goldLight: "#FFD700",
-            white: "#FFFFFF",
+            bgDark: "#0B0E14",
+            surfaceDark: "#121722",
+            pillDark: "#171C26",
+            cardWhite: "#FFFFFF",
+            cardSoft: "#F8FAFC",
+            gold: "#FACC15",
+            goldBright: "#FDE047",
+            goldAmber: "#EAB308",
+            orangeBadge: "#F59E0B",
+            inkDark: "#111827",
+            inkMuted: "#6B7280",
+            textLight: "#F9FAFB",
+            textDim: "#9CA3AF",
             green: "#16A34A",
             red: "#DC2626"
         }
@@ -67,8 +95,8 @@ import {
             const amount = Number(value || 0);
 
             return Number.isFinite(amount)
-                ? amount.toLocaleString("fr-FR") + " FCFA"
-                : "0 FCFA";
+                ? amount.toLocaleString("fr-FR") + " " + CONFIG.currency
+                : "0 " + CONFIG.currency;
         },
 
         escapeHTML(value) {
@@ -102,11 +130,12 @@ import {
 
         notify(message, type = "info") {
 
+            const existing = document.querySelectorAll(".dakpro-notification");
+            if (existing.length >= 3) existing[0].remove();
+
             const box = document.createElement("div");
 
-            box.className =
-                "dakpro-notification dakpro-" + type;
-
+            box.className = "dakpro-notification dakpro-" + type;
             box.textContent = message;
 
             document.body.appendChild(box);
@@ -121,6 +150,10 @@ import {
 
         async read(path) {
 
+            if (!firebaseReady || !db || !ref || !get) {
+                return {};
+            }
+
             const snapshot = await get(ref(db, path));
 
             return snapshot.exists()
@@ -130,15 +163,28 @@ import {
 
         async write(path, data) {
 
+            if (!firebaseReady || !db || !ref || !set) {
+                throw new Error("Firebase Realtime Database non connecté.");
+            }
+
             return set(ref(db, path), data);
         },
 
         async update(path, data) {
 
+            if (!firebaseReady || !db || !ref || !update) {
+                throw new Error("Firebase Realtime Database non connecté.");
+            }
+
             return update(ref(db, path), data);
         },
 
         listen(path, callback) {
+
+            if (!firebaseReady || !db || !ref || !onValue) {
+                callback({});
+                return () => {};
+            }
 
             return onValue(
                 ref(db, path),
@@ -157,9 +203,49 @@ import {
 
     const Security = {
 
+        waitForAuth(timeoutMs = 5000) {
+
+            if (!firebaseReady || !auth || typeof onAuthStateChanged !== "function") {
+                return Promise.resolve(null);
+            }
+
+            if (auth.currentUser) {
+                return Promise.resolve(auth.currentUser);
+            }
+
+            return new Promise(resolve => {
+
+                let settled = false;
+
+                const timer = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        unsubscribe();
+                        resolve(auth.currentUser || null);
+                    }
+                }, timeoutMs);
+
+                const unsubscribe = onAuthStateChanged(auth, user => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timer);
+                        unsubscribe();
+                        resolve(user || null);
+                    }
+                });
+
+            });
+        },
+
         async checkAdmin() {
 
-            const user = auth.currentUser;
+            if (!firebaseReady || !auth) {
+                throw new Error(
+                    "Configuration Firebase (firebase-config.js) introuvable ou session inactive."
+                );
+            }
+
+            const user = auth.currentUser || await this.waitForAuth();
 
             if (!user) {
                 throw new Error(
@@ -210,6 +296,7 @@ import {
 
             return orders.filter(order =>
 
+                order &&
                 order.paymentStatus === "paid" &&
 
                 ![
@@ -312,6 +399,10 @@ import {
 
         async recordEvent(orderId, event) {
 
+            if (!firebaseReady || !db || !ref || !push || !set) {
+                throw new Error("Firebase Realtime Database non connecté.");
+            }
+
             const eventRef = push(
                 ref(db, CONFIG.firebase.cjPaymentsPath)
             );
@@ -355,7 +446,7 @@ import {
 
             return Object.entries(transactions)
                 .filter(([, transaction]) =>
-                    transaction.type === "vendor"
+                    transaction && transaction.type === "vendor"
                 )
                 .map(([id, transaction]) => ({
                     id,
@@ -401,7 +492,7 @@ import {
 
             return Object.entries(transactions)
                 .filter(([, transaction]) =>
-                    transaction.type === "courier"
+                    transaction && transaction.type === "courier"
                 )
                 .map(([id, transaction]) => ({
                     id,
@@ -550,20 +641,419 @@ import {
 
 
     // ========================================================
-    // 8. INTERFACE ADMINISTRATION
+    // 8. INTERFACE ADMINISTRATION (STYLE DAKPRO ÉLITE + JS)
     // ========================================================
 
     const Interface = {
 
         container: null,
+        activeTab: "cj",
+        statusFilter: "all",
+        unsubscribeLive: null,
+        shortcutsBound: false,
 
-        async init() {
+        injectStyles() {
 
-            this.container = document.getElementById(
-                "admin-paiements"
-            );
+            const existing = document.getElementById(CONFIG.styleId);
+            if (existing) existing.remove();
+
+            const style = document.createElement("style");
+            style.id = CONFIG.styleId;
+            style.textContent = `
+                #${CONFIG.containerId} {
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+                #${CONFIG.containerId} *,
+                #${CONFIG.containerId} *::before,
+                #${CONFIG.containerId} *::after {
+                    box-sizing: border-box;
+                }
+                .dakpro-admin {
+                    background: ${CONFIG.theme.bgDark};
+                    color: ${CONFIG.theme.textLight};
+                    border: 1.5px solid ${CONFIG.theme.goldAmber};
+                    border-radius: 18px;
+                    padding: 18px;
+                    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+                }
+                .dakpro-header {
+                    display: flex;
+                    flex-wrap: wrap;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 12px;
+                    background: ${CONFIG.theme.surfaceDark};
+                    border: 1px solid rgba(250, 204, 21, 0.35);
+                    border-radius: 14px;
+                    padding: 12px 16px;
+                }
+                .dakpro-brand {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                }
+                .dakpro-logo {
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 999px;
+                    background: linear-gradient(135deg, ${CONFIG.theme.goldBright}, ${CONFIG.theme.goldAmber});
+                    color: ${CONFIG.theme.inkDark};
+                    border: 2px solid ${CONFIG.theme.gold};
+                    font-weight: 900;
+                    font-size: 0.95rem;
+                    display: grid;
+                    place-items: center;
+                }
+                .dakpro-brand h2 {
+                    margin: 0;
+                    font-size: 1.05rem;
+                    font-weight: 800;
+                    color: ${CONFIG.theme.goldBright};
+                }
+                .dakpro-brand p {
+                    margin: 2px 0 0;
+                    font-size: 0.72rem;
+                    font-weight: 700;
+                    letter-spacing: 0.06em;
+                    color: ${CONFIG.theme.textDim};
+                }
+                .dakpro-status {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 8px;
+                    font-size: 0.75rem;
+                    font-weight: 700;
+                    color: ${CONFIG.theme.goldBright};
+                    background: ${CONFIG.theme.pillDark};
+                    border: 1px solid ${CONFIG.theme.gold};
+                    padding: 6px 12px;
+                    border-radius: 999px;
+                }
+                .dakpro-status-dot {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 50%;
+                    background: ${CONFIG.theme.goldBright};
+                }
+                .dakpro-welcome {
+                    margin: 16px 0;
+                    background: ${CONFIG.theme.cardWhite};
+                    color: ${CONFIG.theme.inkDark};
+                    border: 2px solid ${CONFIG.theme.gold};
+                    border-radius: 16px;
+                    padding: 16px 18px;
+                }
+                .dakpro-welcome h1 {
+                    margin: 0 0 4px;
+                    font-size: 1.3rem;
+                    font-weight: 800;
+                    color: ${CONFIG.theme.inkDark};
+                }
+                .dakpro-welcome p {
+                    margin: 0;
+                    color: ${CONFIG.theme.inkMuted};
+                    font-size: 0.88rem;
+                }
+                .dakpro-tabs {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 10px;
+                    margin-bottom: 16px;
+                }
+                .dakpro-tabs button {
+                    background: ${CONFIG.theme.pillDark};
+                    color: ${CONFIG.theme.textLight};
+                    border: 1px solid rgba(250, 204, 21, 0.45);
+                    border-radius: 999px;
+                    padding: 9px 16px;
+                    font-weight: 700;
+                    font-size: 0.82rem;
+                    cursor: pointer;
+                }
+                .dakpro-tabs button.active {
+                    background: linear-gradient(135deg, ${CONFIG.theme.goldBright}, ${CONFIG.theme.goldAmber});
+                    color: ${CONFIG.theme.inkDark};
+                    border-color: ${CONFIG.theme.goldBright};
+                    font-weight: 800;
+                }
+                .dakpro-panel-box {
+                    background: ${CONFIG.theme.cardWhite};
+                    color: ${CONFIG.theme.inkDark};
+                    border: 2px solid ${CONFIG.theme.gold};
+                    border-radius: 16px;
+                    padding: 16px;
+                }
+                .dakpro-section-header {
+                    display: flex;
+                    flex-wrap: wrap;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 10px;
+                    margin-bottom: 14px;
+                }
+                .dakpro-section-header h3 {
+                    margin: 0;
+                    font-size: 1.05rem;
+                    font-weight: 800;
+                    color: ${CONFIG.theme.inkDark};
+                }
+                .dakpro-section-header p {
+                    margin: 3px 0 0;
+                    color: ${CONFIG.theme.inkMuted};
+                    font-size: 0.84rem;
+                }
+                .dakpro-toolbar {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 8px;
+                }
+                .dakpro-select {
+                    background: ${CONFIG.theme.cardSoft};
+                    color: ${CONFIG.theme.inkDark};
+                    border: 1px solid ${CONFIG.theme.goldAmber};
+                    border-radius: 999px;
+                    padding: 6px 12px;
+                    font-size: 0.78rem;
+                    font-weight: 700;
+                    cursor: pointer;
+                }
+                .dakpro-refresh {
+                    background: ${CONFIG.theme.pillDark};
+                    color: ${CONFIG.theme.goldBright};
+                    border: 1px solid ${CONFIG.theme.gold};
+                    border-radius: 999px;
+                    padding: 6px 12px;
+                    font-size: 0.76rem;
+                    font-weight: 800;
+                    cursor: pointer;
+                }
+                .dakpro-counter {
+                    background: ${CONFIG.theme.pillDark};
+                    border: 1px solid ${CONFIG.theme.gold};
+                    color: ${CONFIG.theme.goldBright};
+                    padding: 5px 12px;
+                    border-radius: 999px;
+                    font-size: 0.76rem;
+                    font-weight: 800;
+                }
+                .dakpro-table-wrapper {
+                    width: 100%;
+                    overflow-x: auto;
+                    background: ${CONFIG.theme.cardSoft};
+                    border: 1px solid #E5E7EB;
+                    border-radius: 12px;
+                }
+                .dakpro-table-wrapper table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    min-width: 560px;
+                }
+                .dakpro-table-wrapper th,
+                .dakpro-table-wrapper td {
+                    padding: 11px 13px;
+                    text-align: left;
+                    border-bottom: 1px solid #E5E7EB;
+                    font-size: 0.86rem;
+                    color: ${CONFIG.theme.inkDark};
+                }
+                .dakpro-table-wrapper th {
+                    background: ${CONFIG.theme.surfaceDark};
+                    color: ${CONFIG.theme.goldBright};
+                    font-size: 0.74rem;
+                    font-weight: 800;
+                    text-transform: uppercase;
+                }
+                .dakpro-money {
+                    font-weight: 800;
+                    color: ${CONFIG.theme.inkDark};
+                    white-space: nowrap;
+                }
+                .dakpro-badge {
+                    display: inline-block;
+                    padding: 3px 10px;
+                    border-radius: 999px;
+                    font-size: 0.74rem;
+                    font-weight: 700;
+                }
+                .dakpro-badge.pending {
+                    background: #FEF3C7;
+                    color: #92400E;
+                    border: 1px solid ${CONFIG.theme.goldAmber};
+                }
+                .dakpro-badge.success {
+                    background: #DCFCE7;
+                    color: #166534;
+                }
+                .dakpro-badge.danger {
+                    background: #FEE2E2;
+                    color: #991B1B;
+                }
+                .dakpro-badge.neutral {
+                    background: #F3F4F6;
+                    color: #374151;
+                }
+                .dakpro-actions {
+                    display: flex;
+                    gap: 8px;
+                }
+                .dakpro-action,
+                .dakpro-approve {
+                    background: linear-gradient(135deg, ${CONFIG.theme.goldBright}, ${CONFIG.theme.goldAmber});
+                    color: ${CONFIG.theme.inkDark};
+                    border: 1px solid ${CONFIG.theme.goldAmber};
+                    border-radius: 999px;
+                    padding: 6px 13px;
+                    font-weight: 800;
+                    font-size: 0.74rem;
+                    cursor: pointer;
+                }
+                .dakpro-reject {
+                    background: ${CONFIG.theme.red};
+                    color: ${CONFIG.theme.cardWhite};
+                    border: none;
+                    border-radius: 999px;
+                    padding: 6px 13px;
+                    font-weight: 800;
+                    font-size: 0.74rem;
+                    cursor: pointer;
+                }
+                .dakpro-muted {
+                    color: ${CONFIG.theme.inkMuted};
+                    font-size: 0.8rem;
+                }
+                .dakpro-empty,
+                .dakpro-loading {
+                    text-align: center;
+                    padding: 24px 14px;
+                    color: ${CONFIG.theme.inkDark};
+                    font-weight: 600;
+                }
+                .dakpro-error {
+                    background: #FEF2F2;
+                    border: 1.5px solid ${CONFIG.theme.red};
+                    color: #991B1B;
+                    padding: 14px;
+                    border-radius: 12px;
+                    font-size: 0.88rem;
+                    font-weight: 700;
+                }
+                .dakpro-footer {
+                    display: flex;
+                    justify-content: space-between;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                    margin-top: 16px;
+                    padding-top: 12px;
+                    border-top: 1px solid rgba(250, 204, 21, 0.25);
+                    font-size: 0.75rem;
+                    color: ${CONFIG.theme.textDim};
+                }
+                .dakpro-notification {
+                    position: fixed;
+                    bottom: 20px;
+                    right: 20px;
+                    z-index: 9999;
+                    padding: 12px 16px;
+                    border-radius: 999px;
+                    background: ${CONFIG.theme.pillDark};
+                    color: ${CONFIG.theme.goldBright};
+                    border: 1.5px solid ${CONFIG.theme.gold};
+                    font-size: 0.84rem;
+                    font-weight: 700;
+                }
+            `;
+            document.head.appendChild(style);
+        },
+
+        ensureContainer(customContainerId = null) {
+
+            const targetId = customContainerId || CONFIG.containerId;
+            let el = document.getElementById(targetId);
+
+            if (!el && document.body) {
+                el = document.createElement("div");
+                el.id = targetId;
+                document.body.appendChild(el);
+            }
+
+            return el;
+        },
+
+        bindShortcuts() {
+
+            if (this.shortcutsBound) return;
+            this.shortcutsBound = true;
+
+            document.addEventListener("keydown", event => {
+                if (!event.altKey) return;
+                if (event.key === "1") this.selectTab("cj");
+                if (event.key === "2") this.selectTab("vendors");
+                if (event.key === "3") this.selectTab("couriers");
+            });
+        },
+
+        selectTab(tab) {
 
             if (!this.container) return;
+            this.container
+                .querySelectorAll("[data-tab]")
+                .forEach(item =>
+                    item.classList.toggle("active", item.dataset.tab === tab)
+                );
+            this.openTab(tab);
+        },
+
+        stopWatch() {
+
+            if (typeof this.unsubscribeLive === "function") {
+                this.unsubscribeLive();
+                this.unsubscribeLive = null;
+            }
+        },
+
+        watchTab(tab = this.activeTab) {
+
+            this.stopWatch();
+            const path = tab === "cj"
+                ? CONFIG.firebase.ordersPath
+                : CONFIG.firebase.transactionsPath;
+
+            this.unsubscribeLive = Utils.listen(path, () => {
+                if (this.activeTab === tab) {
+                    this.openTab(tab);
+                }
+            });
+        },
+
+        filterTransactionsList(transactions) {
+
+            if (!this.statusFilter || this.statusFilter === "all") {
+                return transactions;
+            }
+            return transactions.filter(item => item.status === this.statusFilter);
+        },
+
+        async init(customContainerId = null) {
+
+            this.injectStyles();
+            this.bindShortcuts();
+
+            this.container = this.ensureContainer(customContainerId);
+
+            if (!this.container) return;
+
+            this.container.innerHTML = `
+                <div class="dakpro-admin">
+                    <div class="dakpro-panel-box">
+                        <div class="dakpro-loading">
+                            Vérification de la session administrateur...
+                        </div>
+                    </div>
+                </div>
+            `;
 
             try {
 
@@ -575,11 +1065,16 @@ import {
 
             } catch (error) {
 
-                this.container.innerHTML = `
-                    <div class="dakpro-error">
-                        ${Utils.escapeHTML(error.message)}
-                    </div>
-                `;
+                this.render();
+
+                const panel = document.getElementById(CONFIG.panelId);
+                if (panel) {
+                    panel.innerHTML = `
+                        <div class="dakpro-error">
+                            ${Utils.escapeHTML(error.message)}
+                        </div>
+                    `;
+                }
             }
         },
 
@@ -622,28 +1117,28 @@ import {
 
                     <nav class="dakpro-tabs">
 
-                        <button data-tab="cj" class="active">
+                        <button data-tab="cj" class="${this.activeTab === "cj" ? "active" : ""}">
                             🛒 CJ DROPSHIPPING
                         </button>
 
-                        <button data-tab="vendors">
+                        <button data-tab="vendors" class="${this.activeTab === "vendors" ? "active" : ""}">
                             🏪 FINANCES VENDEURS
                         </button>
 
-                        <button data-tab="couriers">
+                        <button data-tab="couriers" class="${this.activeTab === "couriers" ? "active" : ""}">
                             🚚 FINANCES LIVREURS
                         </button>
 
                     </nav>
 
-                    <section id="dakpro-panel">
+                    <section id="${CONFIG.panelId}" class="dakpro-panel-box">
                         <div class="dakpro-loading">
                             Chargement des données...
                         </div>
                     </section>
 
                     <footer class="dakpro-footer">
-                        <span>DAKPRO ÉLITE</span>
+                        <span>© 2026 DAKPROÉLITE. Tous droits réservés.</span>
                         <span>ADMINISTRATION SÉCURISÉE</span>
                     </footer>
 
@@ -668,26 +1163,25 @@ import {
                     });
 
                 });
-
-            this.openTab("cj");
         },
 
         async loadDashboard() {
 
-            await this.openTab("cj");
+            await this.openTab(this.activeTab || "cj");
         },
 
         async openTab(tab) {
 
+            this.activeTab = tab;
+
             const panel = document.getElementById(
-                "dakpro-panel"
+                CONFIG.panelId
             );
 
             if (!panel) return;
 
             panel.innerHTML = `
                 <div class="dakpro-loading">
-                    <div class="dakpro-spinner"></div>
                     Chargement...
                 </div>
             `;
@@ -736,8 +1230,11 @@ import {
                         </p>
                     </div>
 
-                    <div class="dakpro-counter">
-                        ${orders.length} COMMANDES
+                    <div class="dakpro-toolbar">
+                        <button class="dakpro-refresh" data-refresh="cj">↻ ACTUALISER</button>
+                        <div class="dakpro-counter">
+                            ${orders.length} COMMANDES
+                        </div>
                     </div>
 
                 </div>
@@ -817,6 +1314,11 @@ import {
                 </div>
             `;
 
+            const refreshBtn = panel.querySelector('[data-refresh="cj"]');
+            if (refreshBtn) {
+                refreshBtn.addEventListener("click", () => this.renderCJ(panel));
+            }
+
             panel.querySelectorAll("[data-cj-order]")
                 .forEach(button => {
 
@@ -884,6 +1386,8 @@ import {
 
         renderTransactions(panel, title, transactions, type) {
 
+            const filtered = this.filterTransactionsList(transactions);
+
             panel.innerHTML = `
 
                 <div class="dakpro-section-header">
@@ -893,8 +1397,17 @@ import {
                         <p>Suivi des demandes financières.</p>
                     </div>
 
-                    <div class="dakpro-counter">
-                        ${transactions.length} TRANSACTIONS
+                    <div class="dakpro-toolbar">
+                        <select class="dakpro-select" data-filter-status>
+                            <option value="all" ${this.statusFilter === "all" ? "selected" : ""}>Tous statuts</option>
+                            <option value="pending" ${this.statusFilter === "pending" ? "selected" : ""}>En attente</option>
+                            <option value="approved" ${this.statusFilter === "approved" ? "selected" : ""}>Validés</option>
+                            <option value="rejected" ${this.statusFilter === "rejected" ? "selected" : ""}>Refusés</option>
+                        </select>
+                        <button class="dakpro-refresh" data-refresh="${type}">↻ ACTUALISER</button>
+                        <div class="dakpro-counter">
+                            ${filtered.length} TRANSACTIONS
+                        </div>
                     </div>
 
                 </div>
@@ -916,8 +1429,8 @@ import {
 
                         <tbody>
 
-                            ${transactions.length
-                                ? transactions.map(transaction => `
+                            ${filtered.length
+                                ? filtered.map(transaction => `
 
                                     <tr>
 
@@ -1005,6 +1518,21 @@ import {
                 </div>
             `;
 
+            const filterSelect = panel.querySelector("[data-filter-status]");
+            if (filterSelect) {
+                filterSelect.addEventListener("change", () => {
+                    this.statusFilter = filterSelect.value;
+                    this.renderTransactions(panel, title, transactions, type);
+                });
+            }
+
+            const refreshBtn = panel.querySelector(`[data-refresh="${type}"]`);
+            if (refreshBtn) {
+                refreshBtn.addEventListener("click", () => {
+                    this.openTab(type === "vendor" ? "vendors" : "couriers");
+                });
+            }
+
             panel.querySelectorAll("[data-approve]")
                 .forEach(button => {
 
@@ -1088,8 +1616,20 @@ import {
 
     window.DakproAdminPaiements = {
 
-        init: async () => {
-            await Interface.init();
+        init: async (customContainerId = null) => {
+            await Interface.init(customContainerId);
+        },
+
+        openTab: async (tab = "cj") => {
+            await Interface.openTab(tab);
+        },
+
+        watchTab: (tab = null) => {
+            Interface.watchTab(tab || Interface.activeTab);
+        },
+
+        stopWatch: () => {
+            Interface.stopWatch();
         },
 
         CJ,
@@ -1107,16 +1647,20 @@ import {
     // 10. DÉMARRAGE
     // ========================================================
 
+    const startModule = () => {
+        window.DakproAdminPaiements.init();
+    };
+
     if (document.readyState === "loading") {
 
         document.addEventListener(
             "DOMContentLoaded",
-            () => window.DakproAdminPaiements.init()
+            startModule
         );
 
     } else {
 
-        window.DakproAdminPaiements.init();
+        startModule();
 
     }
 
