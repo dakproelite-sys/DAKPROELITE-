@@ -2,11 +2,8 @@
    FICHIER : admin-paiements.js
    APPLICATION : DAKPROELITE
    DESCRIPTION : Console Finance, Commandes & Traçabilité CJ
-                 (API v2.0) — Acteurs : Fournisseur/CJ, Vendeur,
-                 Livreur (sans travailleur). Retraits vendeurs/livreurs
-                 (Confirmer / Approuver / Rejeter), toutes les
-                 commandes avec coordonnées complètes & état CJ,
-                 paiement manuel vers solde CJ & passerelles.
+                 (Backend Vercel + Firebase RTDB léger + R2) —
+                 Acteurs : Fournisseur/CJ, Vendeur, Livreur.
 ============================================================ */
 
 import {
@@ -18,13 +15,8 @@ import {
     set
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-const CJ_API_ENDPOINTS = {
-    createOrderV2: '/api2.0/v1/shopping/order/createOrderV2',
-    confirmOrder: '/api2.0/v1/shopping/order/confirmOrder',
-    getOrderDetail: '/api2.0/v1/shopping/order/getOrderDetail',
-    payBalanceV2: '/api2.0/v1/shopping/pay/payBalanceV2',
-    trackInfo: '/api2.0/v1/logistic/trackInfo'
-};
+const DEFAULT_CJ_BACKEND_URL = 'https://dakpro-cj-backend-yei5.vercel.app';
+const DEFAULT_R2_BUCKET = 'dakproelite-stockage';
 
 const GATEWAY_DEFINITIONS = [
     {
@@ -115,6 +107,10 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function sanitizeKey(value) {
+    return String(value || 'item').replace(/[.#$[\]/]/g, '_');
+}
+
 /* Rôles autorisés uniquement : fournisseur | vendeur | livreur */
 function normalizeRole(item) {
     const raw = String(
@@ -179,27 +175,61 @@ function extractCustomerCoords(ord) {
         ord.shippingCountry ||
         'Bénin';
 
-    return { fullName, phone, email, address, city, country };
+    const zip = ord.zip || ord.codePostal || ord.postalCode || '';
+    const province = ord.region || ord.departement || ord.shippingProvince || city;
+
+    return { fullName, phone, email, address, city, country, zip, province };
+}
+
+function normalizeOrderItems(ord) {
+    const rawList = Array.isArray(ord.produits) ? ord.produits : (Array.isArray(ord.items) ? ord.items : []);
+    return rawList.map((it) => ({
+        vid: it.vid || it.variantId || '',
+        sku: it.sku || it.variantSku || '',
+        productId: it.productId || it.pid || null,
+        quantity: Math.max(1, parseInt(it.quantity || it.qty || 1, 10) || 1),
+        size: it.size || it.taille || it.variantKey || '',
+        imageUrl: it.imageUrl || it.image || it.photo || '',
+        wholesaleTiers: Array.isArray(it.wholesaleTiers) ? it.wholesaleTiers : []
+    }));
+}
+
+function extractOrderImageUrl(ord) {
+    const items = normalizeOrderItems(ord);
+    return (
+        ord.imageCommandeUrl ||
+        ord.orderImageUrl ||
+        ord.preuveUrl ||
+        ord.image ||
+        items.find(i => i.imageUrl)?.imageUrl ||
+        ''
+    );
 }
 
 function buildCjOrderPayload(orderId, ord, cfg) {
     const coords = extractCustomerCoords(ord);
-    const payType = cfg.autoPayOrder ? 2 : 3;
+    const orderImageUrl = extractOrderImageUrl(ord);
     return {
         orderNumber: String(ord.orderNumber || orderId),
-        shippingCustomerName: coords.fullName.slice(0, 50),
-        shippingPhone: coords.phone.slice(0, 20),
-        shippingCountryCode: String(ord.countryCode || ord.shippingCountryCode || 'BJ').slice(0, 20),
-        shippingCountry: coords.country.slice(0, 50),
-        shippingProvince: String(ord.region || ord.departement || ord.shippingProvince || coords.city).slice(0, 50),
-        shippingCity: coords.city.slice(0, 50),
-        shippingAddress: coords.address.slice(0, 500),
-        logisticName: String(ord.logisticName || cfg.defaultLogistic || 'CJPacket').slice(0, 50),
-        fromCountryCode: String(ord.fromCountryCode || cfg.fromCountryCode || 'CN').slice(0, 20),
-        storeName: String(cfg.storeTag || '').trim() || undefined,
-        payType,
-        autoPreoccupyStock: !!cfg.autoPreoccupyStock,
-        products: Array.isArray(ord.produits) ? ord.produits : (Array.isArray(ord.items) ? ord.items : [])
+        autoPay: !!cfg.autoPayOrder,
+        logisticName: String(ord.logisticName || cfg.defaultLogistic || 'CJPacket').trim(),
+        fromCountryCode: String(ord.fromCountryCode || cfg.fromCountryCode || 'CN').toUpperCase(),
+        orderImageUrl,
+        remark: String(cfg.storeTag || '').trim()
+            ? `DAKPRO ÉLITE (${String(cfg.storeTag).trim()}) - #${orderId}`
+            : `DAKPRO ÉLITE - #${orderId}`,
+        shippingAddress: {
+            customerName: coords.fullName.slice(0, 80),
+            phone: coords.phone.slice(0, 30),
+            email: coords.email,
+            countryCode: String(ord.countryCode || ord.shippingCountryCode || 'BJ').toUpperCase().slice(0, 10),
+            country: coords.country.slice(0, 60),
+            province: coords.province.slice(0, 60),
+            city: coords.city.slice(0, 60),
+            address: coords.address.slice(0, 500),
+            zip: coords.zip.slice(0, 20)
+        },
+        items: normalizeOrderItems(ord)
     };
 }
 
@@ -247,7 +277,6 @@ export async function init() {
             .pay-container { color: #f5f5f7; font-family: system-ui, -apple-system, sans-serif; padding: 16px; background: #0d0d11; border-radius: 12px; }
             .pay-title { color: #ffcc00; font-size: 17px; font-weight: 800; text-transform: uppercase; margin-bottom: 18px; border-left: 4px solid #ffcc00; padding-left: 10px; letter-spacing: 0.5px; }
 
-            /* CARTES STATISTIQUES */
             .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 22px; }
             .stat-card { background: #13131a; border: 1px solid #282836; border-radius: 10px; padding: 14px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.35); }
             .stat-card .num { font-size: 19px; font-weight: 900; margin-top: 6px; }
@@ -258,7 +287,6 @@ export async function init() {
             .col-blue { color: #38bdf8; }
             .col-purple { color: #c084fc; }
 
-            /* BLOCS OPÉRATIONS */
             .ops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 15px; margin-bottom: 24px; }
             .ops-card { background: #13131a; border: 1px solid #282836; border-radius: 10px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.4); }
             .ops-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #282836; padding-bottom: 8px; }
@@ -278,23 +306,20 @@ export async function init() {
             .btn-outline { background: transparent; color: #ffcc00; font-weight: 800; border: 1px solid #ffcc00; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 11px; text-transform: uppercase; width: 100%; transition: background 0.2s; }
             .btn-outline:hover { background: rgba(255, 204, 0, 0.12); }
 
-            .log-box { background: #0d0d11; border: 1px solid #282836; border-radius: 8px; padding: 9px; font-family: monospace; font-size: 11px; color: #cbd5e1; max-height: 105px; overflow-y: auto; }
+            .log-box { background: #0d0d11; border: 1px solid #282836; border-radius: 8px; padding: 9px; font-family: monospace; font-size: 11px; color: #cbd5e1; max-height: 115px; overflow-y: auto; }
             .log-row { margin-bottom: 4px; border-bottom: 1px dashed #1c1c26; padding-bottom: 3px; }
 
-            /* EN-TÊTE ET FILTRES */
             .pay-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; background: #13131a; padding: 12px 15px; border-radius: 10px; border: 1px solid #282836; }
             .pay-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
             .pay-filter { background: #0d0d11; border: 1px solid #282836; color: #fff; padding: 8px 11px; border-radius: 6px; font-size: 12px; outline: none; }
             .pay-filter:focus { border-color: #ffcc00; }
 
-            /* TABLEAUX */
             .pay-table-card { background: #13131a; border: 1px solid #282836; border-radius: 10px; padding: 14px; overflow-x: auto; margin-bottom: 26px; box-shadow: 0 4px 20px rgba(0,0,0,0.45); }
             table.pay-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
             table.pay-table th { background: #0d0d11; color: #ffcc00; padding: 11px 9px; font-weight: 800; border-bottom: 2px solid #282836; text-transform: uppercase; font-size: 10px; white-space: nowrap; }
             table.pay-table td { padding: 11px 9px; border-bottom: 1px solid #1c1c26; vertical-align: middle; color: #f5f5f7; }
             table.pay-table tr:hover { background: rgba(255, 204, 0, 0.03); }
 
-            /* BADGES RÔLE & STATUT */
             .role-badge { padding: 3px 7px; border-radius: 4px; font-size: 10px; font-weight: 800; display: inline-block; white-space: nowrap; }
             .role-supplier { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
             .role-seller { background: rgba(192, 132, 252, 0.14); color: #c084fc; border: 1px solid rgba(192, 132, 252, 0.4); }
@@ -306,7 +331,6 @@ export async function init() {
             .status-paye { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid #10b981; }
             .status-rejete { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid #ef4444; }
 
-            /* BOUTONS D'ACTION */
             .action-group { display: flex; flex-wrap: wrap; gap: 5px; }
             .btn-act { padding: 5px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; border: none; cursor: pointer; text-transform: uppercase; transition: transform 0.15s; white-space: nowrap; }
             .btn-act:hover { transform: translateY(-1px); }
@@ -320,7 +344,6 @@ export async function init() {
             .info-sub { color: #a1a1aa; font-size: 11px; margin-top: 2px; }
             .info-highlight { color: #ffcc00; font-weight: 700; }
 
-            /* FORMULAIRES PASSERELLES */
             .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 14px; margin-top: 14px; }
             .cfg-card { background: #13131a; border: 1px solid #282836; border-radius: 10px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; }
             .cfg-card-title { font-size: 12px; font-weight: 800; color: #ffcc00; text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid #282836; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
@@ -340,6 +363,10 @@ export async function init() {
             .btn-pub-section { background: #ffcc00; color: #000; font-weight: 900; border: none; padding: 9px; border-radius: 6px; cursor: pointer; font-size: 11px; text-transform: uppercase; margin-top: 10px; width: 100%; transition: background 0.2s; }
             .btn-pub-section:hover { background: #ffe57f; }
             .section-separator { width: 100%; height: 1px; background: #282836; margin: 28px 0; }
+
+            .trace-drawer { background: #13131a; border: 1px solid #ffcc00; border-radius: 10px; padding: 14px; margin-bottom: 22px; display: none; }
+            .trace-drawer.open { display: block; }
+            .trace-pre { background: #0d0d11; border: 1px solid #282836; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 11px; color: #e2e8f0; max-height: 240px; overflow: auto; white-space: pre-wrap; }
         </style>
 
         <div class="pay-container">
@@ -369,16 +396,16 @@ export async function init() {
                 </div>
             </div>
 
-            <!-- 2. AUTOMATISATION CJDROPSHIPPING & RÈGLEMENT GROUPÉ VENDEURS / LIVREURS -->
+            <!-- 2. AUTOMATISATION CJDROPSHIPPING, R2 & RÈGLEMENT GROUPÉ -->
             <div class="ops-grid">
                 <div class="ops-card">
                     <div>
                         <div class="ops-header">
-                            <span class="ops-title">🤖 CJdropshipping — Validation, Paiement Solde CJ &amp; Sync</span>
+                            <span class="ops-title">🤖 CJdropshipping + Cloudflare R2 + Paiements</span>
                             <span id="cj-badge-status" class="pill off">CONTRÔLE MANUEL</span>
                         </div>
                         <p class="ops-desc">
-                            Validez et payez manuellement les commandes vers votre solde CJ (<strong>payType=2</strong> / <strong>payBalanceV2</strong>) et suivez lorsque CJ prépare ou met une commande en marche (<strong>My CJ &gt; Install App &gt; API &gt; Order Sync Setting</strong>).
+                            Écrit un index léger dans Firebase RTDB (<strong>paiements</strong>) et archive les payloads/preuves lourds sur <strong>Cloudflare R2</strong>.
                         </p>
 
                         <div class="toggle-stack">
@@ -391,11 +418,23 @@ export async function init() {
                                 <label class="switch"><input type="checkbox" id="cj-auto-preoccupy" checked><span class="slider"></span></label>
                             </div>
                             <div class="toggle-row">
-                                <span>Débit Direct Solde CJ (Paiement Manuel/Auto)</span>
+                                <span>Paiement Automatique Solde CJ (autoPay)</span>
                                 <label class="switch"><input type="checkbox" id="cj-auto-pay" checked><span class="slider"></span></label>
                             </div>
                         </div>
 
+                        <div class="form-group">
+                            <label for="cj-backend-url">URL Backend Vercel CJ</label>
+                            <input type="text" id="cj-backend-url" value="${escapeHtml(DEFAULT_CJ_BACKEND_URL)}" placeholder="https://dakpro-cj-backend-yei5.vercel.app">
+                        </div>
+                        <div class="form-group">
+                            <label for="r2-bucket-name">Bucket Cloudflare R2</label>
+                            <input type="text" id="r2-bucket-name" value="${escapeHtml(DEFAULT_R2_BUCKET)}" placeholder="dakproelite-stockage">
+                        </div>
+                        <div class="form-group">
+                            <label for="r2-archive-endpoint">Endpoint Archivage R2 (Optionnel)</label>
+                            <input type="text" id="r2-archive-endpoint" placeholder="https://dakpro-cj-backend-yei5.vercel.app/api/r2-archive">
+                        </div>
                         <div class="form-group">
                             <label for="cj-store-tag">Identifiant Boutique CJ / Store Name</label>
                             <input type="text" id="cj-store-tag" placeholder="Ex: DAKPROELITE_CJ_MAIN">
@@ -407,19 +446,19 @@ export async function init() {
                     </div>
 
                     <div style="display: flex; flex-direction: column; gap: 7px;">
-                        <button type="button" id="btn-save-cj-config" class="btn-outline">💾 Enregistrer Paramètres CJ</button>
-                        <button type="button" id="btn-run-cj-auto" class="btn-gold">⚡ Valider &amp; Payer Commandes CJ Prêtes</button>
+                        <button type="button" id="btn-save-cj-config" class="btn-outline">💾 Enregistrer Paramètres CJ &amp; R2</button>
+                        <button type="button" id="btn-run-cj-auto" class="btn-gold">⚡ Valider &amp; Envoyer Commandes CJ Prêtes</button>
                     </div>
                 </div>
 
                 <div class="ops-card">
                     <div>
                         <div class="ops-header">
-                            <span class="ops-title">🏪🛵 Règlement Groupé Vendeurs, Livreurs &amp; Fournisseurs CJ</span>
+                            <span class="ops-title">🏪🛵 Règlement Groupé &amp; Validation Paiement</span>
                             <span id="batch-pending-pill" class="pill off">0 EN ATTENTE</span>
                         </div>
                         <p class="ops-desc">
-                            Confirmez, approuvez ou rejetez les retraits des vendeurs et livreurs, ou approuvez en lot les demandes en attente selon la catégorie choisie.
+                            Confirmez, approuvez ou rejetez les retraits, ou enregistrez directement un paiement validé par votre passerelle (FedaPay / Mobile Money).
                         </p>
 
                         <div class="form-group" style="margin-top: 8px;">
@@ -434,20 +473,32 @@ export async function init() {
                         </div>
 
                         <div class="form-group">
-                            <label for="batch-ref">Référence du Lot (Optionnel)</label>
+                            <label for="batch-ref">Référence du Lot / Transaction (Optionnel)</label>
                             <input type="text" id="batch-ref" placeholder="Ex: LOT-RETRAIT-DAKPRO-01">
                         </div>
 
                         <div class="log-box" id="activity-log">
-                            <div class="log-row">[Système] Console prête : Fournisseur/CJ, Vendeur &amp; Livreur.</div>
+                            <div class="log-row">[Système] Console prête : Firebase léger + R2 + Écoute passerelle.</div>
                         </div>
                     </div>
 
-                    <button type="button" id="btn-pay-batch" class="btn-green">💸 Approuver le Lot Sélectionné</button>
+                    <div style="display: flex; flex-direction: column; gap: 7px;">
+                        <button type="button" id="btn-pay-batch" class="btn-green">💸 Approuver le Lot Sélectionné</button>
+                        <button type="button" id="btn-record-gateway-pay" class="btn-outline">✅ Enregistrer Paiement Passerelle Validé</button>
+                    </div>
                 </div>
             </div>
 
-            <!-- 3. TOUTES LES COMMANDES : COORDONNÉES COMPLÈTES ACHETEUR, ÉTAT CJ & CONFIRMATION -->
+            <!-- PANNEAU DÉTAIL / TRAÇABILITÉ COLIS -->
+            <div class="trace-drawer" id="trace-drawer">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="color:#ffcc00;font-size:12px;" id="trace-drawer-title">🧭 Détails &amp; Historique de Traçabilité CJ</strong>
+                    <button type="button" class="btn-act btn-reject" id="btn-close-trace">Fermer</button>
+                </div>
+                <pre class="trace-pre" id="trace-drawer-body"></pre>
+            </div>
+
+            <!-- 3. TOUTES LES COMMANDES -->
             <div class="pay-header">
                 <div class="pay-title" style="font-size: 13px; margin: 0; border: none; padding: 0;">
                     📦 Toutes les Commandes — Coordonnées Acheteur, État CJ &amp; Confirmation
@@ -485,7 +536,7 @@ export async function init() {
                 </table>
             </div>
 
-            <!-- 4. REGISTRE RETRAITS & RÈGLEMENTS : FOURNISSEUR / CJ, VENDEUR, LIVREUR -->
+            <!-- 4. REGISTRE RETRAITS & RÈGLEMENTS -->
             <div class="pay-header">
                 <div class="pay-title" style="font-size: 13px; margin: 0; border: none; padding: 0;">
                     💳 Retraits &amp; Règlements — Fournisseurs (CJ), Vendeurs &amp; Livreurs
@@ -537,9 +588,6 @@ export async function init() {
         </div>
     `;
 
-    // -------------------------------------------------------------
-    // JOURNAL D'ACTIVITÉ
-    // -------------------------------------------------------------
     const logEl = document.getElementById('activity-log');
     function logEvent(msg) {
         if (!logEl) return;
@@ -550,9 +598,6 @@ export async function init() {
         logEl.prepend(row);
     }
 
-    // -------------------------------------------------------------
-    // ÉLÉMENTS DU DOM & ÉTAT LOCAL
-    // -------------------------------------------------------------
     const listBody = document.getElementById('pay-list-body');
     const trackingBody = document.getElementById('cj-tracking-body');
     const roleFilterEl = document.getElementById('role-filter');
@@ -565,6 +610,9 @@ export async function init() {
     const sumCjShippedEl = document.getElementById('sum-cj-shipped');
     const batchPendingPillEl = document.getElementById('batch-pending-pill');
 
+    const cjBackendUrlEl = document.getElementById('cj-backend-url');
+    const r2BucketNameEl = document.getElementById('r2-bucket-name');
+    const r2ArchiveEndpointEl = document.getElementById('r2-archive-endpoint');
     const cjAutoSyncEl = document.getElementById('cj-auto-sync');
     const cjAutoPreoccupyEl = document.getElementById('cj-auto-preoccupy');
     const cjAutoPayEl = document.getElementById('cj-auto-pay');
@@ -572,11 +620,27 @@ export async function init() {
     const cjDefaultLogisticEl = document.getElementById('cj-default-logistic');
     const cjBadgeStatusEl = document.getElementById('cj-badge-status');
 
+    const traceDrawerEl = document.getElementById('trace-drawer');
+    const traceDrawerTitleEl = document.getElementById('trace-drawer-title');
+    const traceDrawerBodyEl = document.getElementById('trace-drawer-body');
+    document.getElementById('btn-close-trace').addEventListener('click', () => {
+        traceDrawerEl.classList.remove('open');
+    });
+
+    function openTraceDrawer(title, payload) {
+        traceDrawerTitleEl.textContent = title;
+        traceDrawerBodyEl.textContent = JSON.stringify(payload, null, 2);
+        traceDrawerEl.classList.add('open');
+    }
+
     let payoutsData = {};
     let ordersData = {};
     let trackingData = {};
     let actionableEntries = [];
     let currentCjConfig = {
+        backendUrl: DEFAULT_CJ_BACKEND_URL,
+        r2Bucket: DEFAULT_R2_BUCKET,
+        r2ArchiveUrl: '',
         autoSyncOrders: false,
         autoPreoccupyStock: true,
         autoPayOrder: true,
@@ -584,9 +648,86 @@ export async function init() {
         defaultLogistic: 'CJPacket'
     };
 
-    // -------------------------------------------------------------
-    // COMMANDES, COORDONNÉES ACHETEUR & ÉTAT CJ (PRÉPARÉE / EN MARCHE / COLIS)
-    // -------------------------------------------------------------
+    function getBackendBaseUrl() {
+        const raw = (cjBackendUrlEl.value || currentCjConfig.backendUrl || DEFAULT_CJ_BACKEND_URL).trim();
+        return raw.replace(/\/+$/, '');
+    }
+
+    async function archiveToR2(key, dataObj, imageUrl = '') {
+        const bucket = (r2BucketNameEl.value || currentCjConfig.r2Bucket || DEFAULT_R2_BUCKET).trim();
+        const endpoint = (r2ArchiveEndpointEl.value || currentCjConfig.r2ArchiveUrl || '').trim();
+        const r2Key = `${key}.json`;
+
+        if (!endpoint) {
+            return { r2Bucket: bucket, r2Key, preuveUrl: imageUrl || '', stockageJustificatif: 'r2_pending_endpoint' };
+        }
+
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ bucket, key: r2Key, imageUrl, data: dataObj })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json.success !== false) {
+                return {
+                    r2Bucket: json.bucket || bucket,
+                    r2Key: json.key || r2Key,
+                    preuveUrl: json.url || json.preuveUrl || imageUrl || '',
+                    stockageJustificatif: 'r2'
+                };
+            }
+        } catch (err) {
+            logEvent(`Archivage R2 ignoré (${err.message}).`);
+        }
+
+        return { r2Bucket: bucket, r2Key, preuveUrl: imageUrl || '', stockageJustificatif: 'r2_fallback' };
+    }
+
+    async function writeLightPaymentIndex(paymentKey, meta) {
+        const safeKey = sanitizeKey(paymentKey);
+        await set(ref(db, `paiements/${safeKey}`), {
+            cible: meta.cible || 'Paiement commande & pièces associées sur Cloudflare R2',
+            montant: Number(meta.montant || 0),
+            devise: meta.devise || 'FCFA',
+            statut: meta.statut || 'paye',
+            gateway: meta.gateway || 'CJ_BALANCE',
+            reference: meta.reference || '',
+            preuveUrl: meta.preuveUrl || '',
+            r2Bucket: meta.r2Bucket || DEFAULT_R2_BUCKET,
+            r2Key: meta.r2Key || `paiements/${safeKey}/recu.json`,
+            stockageJustificatif: meta.stockageJustificatif || 'r2',
+            updatedAt: new Date().toISOString()
+        });
+    }
+
+    async function callCjBackendOrders(method = 'GET', paramsOrBody = {}) {
+        const base = getBackendBaseUrl();
+        if (method === 'GET') {
+            const url = new URL(`${base}/api/cj-orders`);
+            Object.entries(paramsOrBody).forEach(([k, v]) => {
+                if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+            });
+            const res = await fetch(url.toString(), { method: 'GET' });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                throw new Error(json.message || `Erreur HTTP ${res.status}`);
+            }
+            return json;
+        }
+
+        const res = await fetch(`${base}/api/cj-orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(paramsOrBody)
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            throw new Error(json.message || `Erreur HTTP ${res.status}`);
+        }
+        return json;
+    }
+
     function getOrderCjCategory(orderId, ord) {
         const trk = trackingData[orderId] || {};
         const raw = String(
@@ -634,10 +775,11 @@ export async function init() {
             const cjOrderId = trk.cjOrderId || ord.cjOrderId || 'Non envoyé à CJ';
             const logisticName = trk.logisticName || ord.logisticName || currentCjConfig.defaultLogistic || 'CJPacket';
             const trackingNumber = trk.trackingNumber || ord.trackingNumber || '—';
+            const paymentMode = ord.cjPaymentMode || trk.paymentMode || (cjAutoPayEl.checked ? 'AUTO' : 'MANUEL');
             const amountStr = `${Number.parseFloat(ord.montant || ord.total || ord.amount || 0).toLocaleString()} ${ord.devise || 'FCFA'}`;
-            const itemsSummary = Array.isArray(ord.produits)
-                ? `${ord.produits.length} article(s)`
-                : (Array.isArray(ord.items) ? `${ord.items.length} article(s)` : (ord.produit || ord.article || 'Commande'));
+            const itemsList = normalizeOrderItems(ord);
+            const sizesLabel = itemsList.map(i => i.size).filter(Boolean).join(', ');
+            const itemsSummary = `${itemsList.length} article(s)${sizesLabel ? ` · Taille/Var: ${sizesLabel}` : ''}`;
 
             let cjBadgeClass = 'status-attente';
             let cjBadgeText = '⏳ En File / À Valider';
@@ -659,11 +801,16 @@ export async function init() {
                 ? `<span class="status-badge status-paye">✅ Confirmée Tableau</span>`
                 : `<span class="status-badge status-attente">⏳ À Confirmer</span>`;
 
+            const manualPayBtn = (cjOrderId !== 'Non envoyé à CJ' && cat === 'prepared')
+                ? `<button type="button" class="btn-act btn-gold" data-cj-act="pay_manual" data-order-id="${escapeHtml(orderId)}">Payer Solde CJ</button>`
+                : '';
+
             rows.push(`
                 <tr>
                     <td>
                         <div class="info-user" style="font-family:monospace;">#${escapeHtml(orderId)}</div>
                         <div class="info-sub">${escapeHtml(itemsSummary)} · <span class="info-highlight">${escapeHtml(amountStr)}</span></div>
+                        <div class="info-sub">Mode : <span class="info-highlight">${escapeHtml(paymentMode)}</span></div>
                     </td>
                     <td>
                         <div class="info-user">${escapeHtml(coords.fullName)}</div>
@@ -683,7 +830,9 @@ export async function init() {
                         <div class="action-group">
                             <button type="button" class="btn-act btn-confirm" data-cj-act="confirm_dashboard" data-order-id="${escapeHtml(orderId)}">Confirmer</button>
                             <button type="button" class="btn-act btn-cj-send" data-cj-act="pay_send" data-order-id="${escapeHtml(orderId)}">Payer &amp; Envoyer CJ</button>
+                            ${manualPayBtn}
                             <button type="button" class="btn-act btn-validate" data-cj-act="track_refresh" data-order-id="${escapeHtml(orderId)}">Suivi Colis</button>
+                            <button type="button" class="btn-act btn-confirm" data-cj-act="inspect" data-order-id="${escapeHtml(orderId)}">Détails</button>
                         </div>
                     </td>
                 </tr>
@@ -702,9 +851,6 @@ export async function init() {
 
     cjTrackFilterEl.addEventListener('change', renderCjTracking);
 
-    // -------------------------------------------------------------
-    // REGISTRE RETRAITS : FOURNISSEUR / CJ, VENDEUR, LIVREUR
-    // -------------------------------------------------------------
     function renderRegistry() {
         const selectedRole = roleFilterEl.value;
         const selectedStatus = statusFilterEl.value;
@@ -841,7 +987,60 @@ export async function init() {
         renderCjTracking();
     });
 
-    // Actions tableau commandes : Confirmer sur tableau de bord / Payer & Envoyer CJ / Suivi Colis
+    // Écoute validation passerelle (FedaPay / checkout / événement DOM)
+    async function handleGatewayPaymentValidated(detail = {}) {
+        const orderId = String(detail.orderId || detail.reference || `PAY_${Date.now()}`);
+        const amount = Number(detail.amount || detail.montant || 0);
+        const gateway = String(detail.gateway || detail.provider || 'GATEWAY').toUpperCase();
+        const preuveUrl = String(detail.preuveUrl || detail.receiptUrl || '');
+
+        const r2Meta = await archiveToR2(`paiements/${sanitizeKey(orderId)}/recu`, detail, preuveUrl);
+        await writeLightPaymentIndex(orderId, {
+            montant: amount,
+            devise: detail.devise || 'FCFA',
+            statut: 'paye',
+            gateway,
+            reference: detail.reference || orderId,
+            ...r2Meta
+        });
+
+        if (ordersData[orderId]) {
+            await update(ref(db, `commandes/${orderId}`), {
+                paye: true,
+                statutPaiement: 'paye',
+                paymentStatus: 'paid',
+                paidAt: new Date().toISOString()
+            });
+        }
+
+        logEvent(`Paiement passerelle validé (${gateway}) enregistré dans paiements/${orderId} + R2.`);
+    }
+
+    window.addEventListener('dakpro:payment:validated', (ev) => {
+        handleGatewayPaymentValidated(ev.detail || {});
+    });
+
+    window.addEventListener('message', (ev) => {
+        const data = ev.data;
+        if (data && (data.type === 'DAKPRO_PAYMENT_SUCCESS' || data.event === 'payment.approved')) {
+            handleGatewayPaymentValidated(data.payload || data);
+        }
+    });
+
+    document.getElementById('btn-record-gateway-pay').addEventListener('click', async () => {
+        const orderId = prompt('ID ou référence de commande payée via la passerelle :');
+        if (!orderId) return;
+        const amountRaw = prompt('Montant reçu (FCFA) :', '0');
+        const gateway = prompt('Passerelle (ex: FedaPay, Moov, MTN, Wave) :', 'FedaPay') || 'FedaPay';
+        await handleGatewayPaymentValidated({
+            orderId: orderId.trim(),
+            amount: Number(amountRaw || 0),
+            gateway: gateway.trim(),
+            reference: (batchRefEl.value || '').trim() || orderId.trim()
+        });
+        alert('✅ Paiement enregistré dans Firebase (index léger) & R2.');
+    });
+
     trackingBody.addEventListener('click', async (e) => {
         const btn = e.target.closest('button[data-cj-act]');
         if (!btn) return;
@@ -849,7 +1048,17 @@ export async function init() {
         const orderId = btn.getAttribute('data-order-id');
         const action = btn.getAttribute('data-cj-act');
         const ord = ordersData[orderId] || {};
+        const trk = trackingData[orderId] || {};
         const nowIso = new Date().toISOString();
+
+        if (action === 'inspect') {
+            openTraceDrawer(`🧭 Détails Commande #${orderId}`, {
+                orderId,
+                order: ord,
+                tracking: trk
+            });
+            return;
+        }
 
         if (action === 'confirm_dashboard') {
             if (!confirm(`Confirmer la commande #${orderId} sur le tableau de bord ?`)) return;
@@ -867,52 +1076,134 @@ export async function init() {
             return;
         }
 
-        if (action === 'pay_send') {
-            if (!confirm(`Valider et payer la commande #${orderId} sur votre compte CJdropshipping ?`)) return;
+        if (action === 'pay_manual') {
+            const cjOrderId = trk.cjOrderId || ord.cjOrderId;
+            if (!cjOrderId) {
+                alert('ℹ️ Aucun CJ Order ID trouvé pour cette commande.');
+                return;
+            }
+            if (!confirm(`Payer la commande CJ ${cjOrderId} sur le solde CJ ?`)) return;
             try {
-                const payload = buildCjOrderPayload(orderId, ord, {
-                    autoPayOrder: !!cjAutoPayEl.checked,
-                    autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
-                    storeTag: cjStoreTagEl.value.trim(),
-                    defaultLogistic: cjDefaultLogisticEl.value.trim() || 'CJPacket'
+                const res = await callCjBackendOrders('POST', { action: 'pay', orderId: cjOrderId });
+                const r2Meta = await archiveToR2(`cj_payments/${sanitizeKey(orderId)}`, res, extractOrderImageUrl(ord));
+                await update(ref(db, `commandes/${orderId}`), {
+                    cjStatus: 'paid',
+                    cjPaidAt: nowIso
                 });
-                const qRef = push(ref(db, 'cj_automation_queue'));
-                const updates = {};
-                updates[`cj_automation_queue/${qRef.key}`] = {
-                    orderId,
-                    endpoint: CJ_API_ENDPOINTS.createOrderV2,
-                    payBalanceEndpoint: CJ_API_ENDPOINTS.payBalanceV2,
-                    payload,
-                    manualApproval: true,
-                    status: 'queued_for_dispatch',
-                    createdAt: nowIso
-                };
-                updates[`commandes/${orderId}/cjStatus`] = 'queued';
-                updates[`commandes/${orderId}/cjQueuedAt`] = nowIso;
-                await update(ref(db), updates);
-                logEvent(`Commande #${orderId} envoyée pour création & paiement solde CJ.`);
-                alert(`⚡ Commande #${orderId} envoyée vers CJdropshipping.`);
+                await writeLightPaymentIndex(orderId, {
+                    montant: Number(ord.montant || ord.total || ord.amount || 0),
+                    devise: ord.devise || 'FCFA',
+                    statut: 'paye',
+                    gateway: 'CJ_BALANCE_MANUAL',
+                    reference: cjOrderId,
+                    ...r2Meta
+                });
+                logEvent(`Paiement manuel CJ réussi pour #${orderId} (${cjOrderId}).`);
+                openTraceDrawer(`💳 Paiement Solde CJ — #${orderId}`, { res, r2: r2Meta });
             } catch (err) {
-                alert(`❌ Erreur envoi CJ : ${err.message}`);
+                alert(`❌ Erreur paiement CJ : ${err.message}`);
+            }
+            return;
+        }
+
+        if (action === 'pay_send') {
+            if (!confirm(`Valider et envoyer la commande #${orderId} vers CJdropshipping ?`)) return;
+            const payload = buildCjOrderPayload(orderId, ord, {
+                autoPayOrder: !!cjAutoPayEl.checked,
+                autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
+                storeTag: cjStoreTagEl.value.trim(),
+                defaultLogistic: cjDefaultLogisticEl.value.trim() || 'CJPacket'
+            });
+
+            try {
+                const apiRes = await callCjBackendOrders('POST', payload);
+                const cjOrderId = apiRes.cjOrderId || orderId;
+                const r2Meta = await archiveToR2(
+                    `cj_orders/${sanitizeKey(orderId)}`,
+                    { payload, apiRes },
+                    payload.orderImageUrl
+                );
+
+                const updates = {};
+                updates[`commandes/${orderId}/cjOrderId`] = cjOrderId;
+                updates[`commandes/${orderId}/cjPaymentMode`] = apiRes.paymentMode || (cjAutoPayEl.checked ? 'AUTO_BALANCE' : 'MANUAL_APPROVAL');
+                updates[`commandes/${orderId}/cjStatus`] = cjAutoPayEl.checked ? 'paid' : 'prepared';
+                updates[`commandes/${orderId}/cjSyncedAt`] = nowIso;
+                updates[`commandes/${orderId}/r2Key`] = r2Meta.r2Key;
+                updates[`cj_tracking/${orderId}`] = {
+                    orderId,
+                    cjOrderId,
+                    paymentMode: apiRes.paymentMode || 'MANUAL_APPROVAL',
+                    cjStatus: cjAutoPayEl.checked ? 'paid' : 'prepared',
+                    logisticName: payload.logisticName,
+                    r2Bucket: r2Meta.r2Bucket,
+                    r2Key: r2Meta.r2Key,
+                    updatedAt: nowIso
+                };
+                await update(ref(db), updates);
+
+                if (cjAutoPayEl.checked) {
+                    await writeLightPaymentIndex(orderId, {
+                        montant: Number(ord.montant || ord.total || ord.amount || 0),
+                        devise: ord.devise || 'FCFA',
+                        statut: 'paye',
+                        gateway: 'CJ_BALANCE_AUTO',
+                        reference: cjOrderId,
+                        ...r2Meta
+                    });
+                }
+
+                logEvent(`Commande #${orderId} synchronisée avec CJ (${cjOrderId}) + index R2.`);
+                openTraceDrawer(`⚡ Réponse CJ — #${orderId}`, { apiRes, r2: r2Meta });
+            } catch (err) {
+                const qRef = push(ref(db, 'cj_automation_queue'));
+                await update(ref(db), {
+                    [`cj_automation_queue/${qRef.key}`]: {
+                        orderId,
+                        status: 'queued_fallback',
+                        createdAt: nowIso
+                    },
+                    [`commandes/${orderId}/cjStatus`]: 'queued'
+                });
+                logEvent(`Fallback file CJ pour #${orderId} : ${err.message}`);
+                alert(`⚠️ Backend CJ indisponible (${err.message}). Commande mise en file Firebase.`);
             }
             return;
         }
 
         if (action === 'track_refresh') {
             try {
-                const trk = trackingData[orderId] || {};
+                const apiRes = await callCjBackendOrders('GET', {
+                    action: 'tracking',
+                    orderId: trk.cjOrderId || ord.cjOrderId || '',
+                    trackNumber: trk.trackingNumber || ord.trackingNumber || ''
+                });
+                const info = apiRes.data || {};
+                const trackNumber = info.trackNumber || trk.trackingNumber || ord.trackingNumber || '';
+                const cjStatus = info.logisticsStatus || info.status || trk.cjStatus || 'in_progress';
+                const r2Meta = await archiveToR2(`cj_tracking/${sanitizeKey(orderId)}`, apiRes, extractOrderImageUrl(ord));
+
+                await update(ref(db, `cj_tracking/${orderId}`), {
+                    orderId,
+                    cjOrderId: trk.cjOrderId || ord.cjOrderId || null,
+                    trackingNumber: trackNumber,
+                    cjStatus,
+                    r2Bucket: r2Meta.r2Bucket,
+                    r2Key: r2Meta.r2Key,
+                    updatedAt: nowIso
+                });
+                logEvent(`Traçabilité actualisée pour #${orderId} (${cjStatus}).`);
+                openTraceDrawer(`🚚 Suivi Colis CJ — #${orderId}`, { apiRes, r2: r2Meta });
+            } catch (err) {
                 const syncRef = push(ref(db, 'cj_tracking_sync_queue'));
                 await set(syncRef, {
                     orderId,
                     cjOrderId: trk.cjOrderId || ord.cjOrderId || null,
                     trackingNumber: trk.trackingNumber || ord.trackingNumber || null,
-                    endpoint: CJ_API_ENDPOINTS.trackInfo,
                     requestedAt: nowIso
                 });
-                logEvent(`Demande de suivi colis CJ envoyée pour #${orderId}.`);
-                alert(`🔄 Demande de suivi colis envoyée pour #${orderId}.`);
-            } catch (err) {
-                alert(`❌ Erreur suivi colis : ${err.message}`);
+                logEvent(`Fallback suivi pour #${orderId} : ${err.message}`);
+                alert(`⚠️ Suivi direct impossible (${err.message}). Demande mise en file.`);
             }
         }
     });
@@ -923,23 +1214,41 @@ export async function init() {
             alert('ℹ️ Aucune commande à synchroniser.');
             return;
         }
-        try {
-            const nowIso = new Date().toISOString();
-            const syncRef = push(ref(db, 'cj_tracking_sync_queue'));
-            await set(syncRef, {
-                mode: 'all_orders',
-                orderIds: ids,
-                endpoint: CJ_API_ENDPOINTS.trackInfo,
-                requestedAt: nowIso
-            });
-            logEvent(`Synchronisation globale du suivi colis lancée (${ids.length} commande(s)).`);
-            alert(`🔄 Synchronisation du suivi colis lancée pour ${ids.length} commande(s).`);
-        } catch (err) {
-            alert(`❌ Erreur synchro globale : ${err.message}`);
+
+        let updatedCount = 0;
+        const nowIso = new Date().toISOString();
+
+        for (const orderId of ids) {
+            const ord = ordersData[orderId] || {};
+            const trk = trackingData[orderId] || {};
+            const cjOrderId = trk.cjOrderId || ord.cjOrderId;
+            const trackNumber = trk.trackingNumber || ord.trackingNumber;
+            if (!cjOrderId && !trackNumber) continue;
+
+            try {
+                const apiRes = await callCjBackendOrders('GET', {
+                    action: 'tracking',
+                    orderId: cjOrderId || '',
+                    trackNumber: trackNumber || ''
+                });
+                const info = apiRes.data || {};
+                await update(ref(db, `cj_tracking/${orderId}`), {
+                    orderId,
+                    cjOrderId: cjOrderId || null,
+                    trackingNumber: info.trackNumber || trackNumber || '',
+                    cjStatus: info.logisticsStatus || info.status || trk.cjStatus || 'in_progress',
+                    updatedAt: nowIso
+                });
+                updatedCount += 1;
+            } catch {
+                // On continue sur les autres commandes
+            }
         }
+
+        logEvent(`Synchronisation globale terminée : ${updatedCount}/${ids.length} commande(s) mise(s) à jour.`);
+        alert(`🔄 Synchronisation terminée : ${updatedCount} commande(s) mise(s) à jour.`);
     });
 
-    // Actions tableau retraits : Confirmer / Approuver / Payer & Envoyer CJ / Rejeter
     listBody.addEventListener('click', async (e) => {
         const btn = e.target.closest('button[data-act]');
         if (!btn) return;
@@ -959,8 +1268,6 @@ export async function init() {
                 updates[`cj_automation_queue/${queueRef.key}`] = {
                     sourcePayoutId: id,
                     orderId: item.orderId || item.commandeId || null,
-                    endpoint: CJ_API_ENDPOINTS.createOrderV2,
-                    payBalanceEndpoint: CJ_API_ENDPOINTS.payBalanceV2,
                     autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
                     autoPayOrder: !!cjAutoPayEl.checked,
                     paymentMethod: 'CJ_BALANCE',
@@ -988,10 +1295,7 @@ export async function init() {
         if (!confirm(`Voulez-vous vraiment ${labels[act] || act} la demande "${id}" ?`)) return;
 
         try {
-            const patch = {
-                statut: act,
-                updatedAt: nowIso
-            };
+            const patch = { statut: act, updatedAt: nowIso };
             if (act === 'confirme') patch.confirmedAt = nowIso;
             if (act === 'paye') {
                 patch.approvedAt = nowIso;
@@ -1010,9 +1314,6 @@ export async function init() {
         }
     });
 
-    // -------------------------------------------------------------
-    // APPROBATION GROUPÉE VENDEURS / LIVREURS / FOURNISSEURS
-    // -------------------------------------------------------------
     const btnPayBatch = document.getElementById('btn-pay-batch');
     const batchScopeEl = document.getElementById('batch-scope');
     const batchRefEl = document.getElementById('batch-ref');
@@ -1035,15 +1336,15 @@ export async function init() {
         }
 
         const totalAmount = targets.reduce((sum, entry) => sum + entry.amount, 0);
-        const ok = confirm(
-            `Approuver en lot ${targets.length} demande(s) pour ${totalAmount.toLocaleString()} FCFA ?\nRéférence lot : ${batchRef}`
-        );
-        if (!ok) return;
+        if (!confirm(`Approuver en lot ${targets.length} demande(s) pour ${totalAmount.toLocaleString()} FCFA ?\nRéférence lot : ${batchRef}`)) {
+            return;
+        }
 
         try {
             const nowIso = new Date().toISOString();
             const updates = {};
             const batchLogRef = push(ref(db, 'paiements_groupes'));
+            const r2Meta = await archiveToR2(`paiements_groupes/${sanitizeKey(batchRef)}`, { scope, targets });
 
             targets.forEach(({ id }) => {
                 updates[`retraits/${id}/statut`] = 'paye';
@@ -1059,6 +1360,8 @@ export async function init() {
                 count: targets.length,
                 totalAmount,
                 currency: 'FCFA',
+                r2Bucket: r2Meta.r2Bucket,
+                r2Key: r2Meta.r2Key,
                 createdAt: nowIso
             };
 
@@ -1070,9 +1373,6 @@ export async function init() {
         }
     });
 
-    // -------------------------------------------------------------
-    // CONFIGURATION & ENVOI COMMANDES CJDROPSHIPPING
-    // -------------------------------------------------------------
     function syncCjBadge() {
         const active = !!cjAutoSyncEl.checked;
         cjBadgeStatusEl.textContent = active ? 'AUTO SYNC ACTIF' : 'CONTRÔLE MANUEL';
@@ -1088,6 +1388,9 @@ export async function init() {
         cjAutoSyncEl.checked = !!cfg.autoSyncOrders;
         cjAutoPreoccupyEl.checked = cfg.autoPreoccupyStock !== false;
         cjAutoPayEl.checked = cfg.autoPayOrder !== false;
+        if (cfg.backendUrl) cjBackendUrlEl.value = cfg.backendUrl;
+        if (cfg.r2Bucket) r2BucketNameEl.value = cfg.r2Bucket;
+        if (cfg.r2ArchiveUrl) r2ArchiveEndpointEl.value = cfg.r2ArchiveUrl;
         if (cfg.storeTag) cjStoreTagEl.value = cfg.storeTag;
         if (cfg.defaultLogistic) cjDefaultLogisticEl.value = cfg.defaultLogistic;
         syncCjBadge();
@@ -1096,6 +1399,9 @@ export async function init() {
     document.getElementById('btn-save-cj-config').addEventListener('click', async () => {
         try {
             const payload = {
+                backendUrl: getBackendBaseUrl(),
+                r2Bucket: (r2BucketNameEl.value || DEFAULT_R2_BUCKET).trim(),
+                r2ArchiveUrl: (r2ArchiveEndpointEl.value || '').trim(),
                 autoSyncOrders: !!cjAutoSyncEl.checked,
                 autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
                 autoPayOrder: !!cjAutoPayEl.checked,
@@ -1107,8 +1413,8 @@ export async function init() {
             currentCjConfig = { ...currentCjConfig, ...payload };
             await set(ref(db, 'configuration/cj_automation'), payload);
             syncCjBadge();
-            logEvent('Configuration CJdropshipping enregistrée.');
-            alert('✅ Paramètres CJdropshipping enregistrés !');
+            logEvent('Configuration CJdropshipping & R2 enregistrée.');
+            alert('✅ Paramètres CJdropshipping & R2 enregistrés !');
         } catch (err) {
             alert(`❌ Erreur sauvegarde CJ : ${err.message}`);
         }
@@ -1118,7 +1424,7 @@ export async function init() {
         const eligibleOrders = Object.entries(ordersData).filter(([, ord]) => {
             if (!ord || typeof ord !== 'object') return false;
             const paid = ord.paye === true || ord.statutPaiement === 'paye' || ord.paymentStatus === 'paid';
-            const sent = !!ord.cjOrderId || ord.cjStatus === 'sent' || ord.cjStatus === 'queued';
+            const sent = !!ord.cjOrderId || ord.cjStatus === 'sent' || ord.cjStatus === 'queued' || ord.cjStatus === 'prepared';
             return paid && !sent;
         });
 
@@ -1127,55 +1433,54 @@ export async function init() {
             return;
         }
 
-        if (!confirm(`Valider et envoyer ${eligibleOrders.length} commande(s) vers CJdropshipping (paiement solde CJ : ${cjAutoPayEl.checked ? 'Oui' : 'Non'}) ?`)) {
+        if (!confirm(`Valider et envoyer ${eligibleOrders.length} commande(s) vers CJdropshipping ?`)) {
             return;
         }
 
-        try {
-            const nowIso = new Date().toISOString();
-            const updates = {};
-            const queueRef = push(ref(db, 'cj_automation_queue'));
+        let successCount = 0;
+        const nowIso = new Date().toISOString();
 
-            const payloads = eligibleOrders.map(([orderId, ord]) =>
-                buildCjOrderPayload(orderId, ord, {
-                    autoPayOrder: !!cjAutoPayEl.checked,
-                    autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
-                    storeTag: cjStoreTagEl.value.trim(),
-                    defaultLogistic: cjDefaultLogisticEl.value.trim() || 'CJPacket'
-                })
-            );
-
-            updates[`cj_automation_queue/${queueRef.key}`] = {
-                triggeredAt: nowIso,
-                endpoint: CJ_API_ENDPOINTS.createOrderV2,
-                payBalanceEndpoint: CJ_API_ENDPOINTS.payBalanceV2,
-                storeTag: (cjStoreTagEl.value || '').trim() || 'DAKPROELITE_CJ',
-                autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
+        for (const [orderId, ord] of eligibleOrders) {
+            const payload = buildCjOrderPayload(orderId, ord, {
                 autoPayOrder: !!cjAutoPayEl.checked,
-                paymentMethod: 'CJ_BALANCE',
-                manualApproval: true,
-                ordersCount: eligibleOrders.length,
-                orderIds: eligibleOrders.map(([orderId]) => orderId),
-                payloads,
-                status: 'queued_for_dispatch'
-            };
-
-            eligibleOrders.forEach(([orderId]) => {
-                updates[`commandes/${orderId}/cjStatus`] = 'queued';
-                updates[`commandes/${orderId}/cjQueuedAt`] = nowIso;
+                autoPreoccupyStock: !!cjAutoPreoccupyEl.checked,
+                storeTag: cjStoreTagEl.value.trim(),
+                defaultLogistic: cjDefaultLogisticEl.value.trim() || 'CJPacket'
             });
 
-            await update(ref(db), updates);
-            logEvent(`${eligibleOrders.length} commande(s) validée(s) & envoyée(s) en file CJ.`);
-            alert(`⚡ ${eligibleOrders.length} commande(s) envoyée(s) vers CJdropshipping.`);
-        } catch (err) {
-            alert(`❌ Erreur envoi commandes CJ : ${err.message}`);
+            try {
+                const apiRes = await callCjBackendOrders('POST', payload);
+                const cjOrderId = apiRes.cjOrderId || orderId;
+                const r2Meta = await archiveToR2(`cj_orders/${sanitizeKey(orderId)}`, { payload, apiRes }, payload.orderImageUrl);
+                await update(ref(db), {
+                    [`commandes/${orderId}/cjOrderId`]: cjOrderId,
+                    [`commandes/${orderId}/cjPaymentMode`]: apiRes.paymentMode || (cjAutoPayEl.checked ? 'AUTO_BALANCE' : 'MANUAL_APPROVAL'),
+                    [`commandes/${orderId}/cjStatus`]: cjAutoPayEl.checked ? 'paid' : 'prepared',
+                    [`commandes/${orderId}/cjSyncedAt`]: nowIso,
+                    [`commandes/${orderId}/r2Key`]: r2Meta.r2Key
+                });
+                if (cjAutoPayEl.checked) {
+                    await writeLightPaymentIndex(orderId, {
+                        montant: Number(ord.montant || ord.total || ord.amount || 0),
+                        devise: ord.devise || 'FCFA',
+                        statut: 'paye',
+                        gateway: 'CJ_BALANCE_AUTO',
+                        reference: cjOrderId,
+                        ...r2Meta
+                    });
+                }
+                successCount += 1;
+            } catch {
+                const qRef = push(ref(db, 'cj_automation_queue'));
+                await set(qRef, { orderId, status: 'queued_fallback', createdAt: nowIso });
+                await update(ref(db, `commandes/${orderId}/cjStatus`), 'queued');
+            }
         }
+
+        logEvent(`Envoi CJ terminé : ${successCount}/${eligibleOrders.length} commande(s) traitée(s).`);
+        alert(`⚡ ${successCount}/${eligibleOrders.length} commande(s) envoyée(s) vers CJdropshipping.`);
     });
 
-    // -------------------------------------------------------------
-    // CONFIGURATION UNIFIÉE DES PASSERELLES (SANS RÉPÉTITION)
-    // -------------------------------------------------------------
     onValue(ref(db, 'configuration'), (snapshot) => {
         if (!snapshot.exists()) return;
         const cfg = snapshot.val();
