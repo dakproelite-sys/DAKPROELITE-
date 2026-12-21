@@ -333,7 +333,7 @@ export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
     FIREBASE_PATH: "publications",
-    REDIRECT_DELAY_MS: 1400,
+    REDIRECT_DELAY_MS: 1600,
     R2: {
         provider: "cloudflare_r2",
         bucket: "dakproelite-stockage",
@@ -395,8 +395,31 @@ function parseDescription(rawDesc) {
     if (!rawDesc) return "";
     const tempDiv = document.createElement("div");
     tempDiv.innerHTML = rawDesc;
-    const text = tempDiv.textContent || tempDiv.innerText || "";
-    return text.trim() ? text.trim() : rawDesc;
+    const text = (tempDiv.textContent || tempDiv.innerText || "")
+        .replace(/\r\n/g, "\n")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    return text || String(rawDesc).trim();
+}
+
+function verifyAndBuildDescription(item = {}, manualDescription = "") {
+    const candidate = String(manualDescription || "").trim();
+    if (candidate) return parseDescription(candidate);
+
+    const fallbackRaw =
+        item.description ||
+        item.desc ||
+        item.productDesc ||
+        item.apercu ||
+        item.apercuTexte ||
+        "";
+    const parsedFallback = parseDescription(fallbackRaw);
+    if (parsedFallback) return parsedFallback;
+
+    const title = String(item.name || item.productName || item.title || "Produit CJ").trim();
+    const cat = detectCategoryIntelligently(item, productCategoryValue);
+    return `${title} — Catégorie : ${cat}. Produit vérifié pour la publication DAKPRO ÉLITE.`;
 }
 
 async function translateTextForLang(text = "", targetLang = "fr") {
@@ -427,17 +450,18 @@ async function translateTextForLang(text = "", targetLang = "fr") {
 }
 
 async function buildTranslationsBundle(title = "", description = "", category = "") {
+    const verifiedDesc = parseDescription(description) || String(title || "").trim();
     const bundle = {};
     for (const lang of SUPPORTED_LANGUAGES) {
         const [tTitle, tDesc, tCat] = await Promise.all([
             translateTextForLang(title, lang.code),
-            translateTextForLang(description, lang.code),
+            translateTextForLang(verifiedDesc, lang.code),
             translateTextForLang(category, lang.code)
         ]);
         bundle[lang.code] = {
             label: lang.label,
             title: tTitle || title,
-            description: tDesc || description,
+            description: tDesc || verifiedDesc,
             category: tCat || category
         };
     }
@@ -697,6 +721,7 @@ export class DakproCJPublisher {
         this.queue = queue.length > 0 ? queue : [{}];
         this.activeIndex = 0;
         this.bulkPublishing = false;
+        this.bulkCompleted = false;
         this.redirectTimer = null;
         this.selectedLang = "fr";
         this.selectedCurrency = "XOF";
@@ -729,13 +754,32 @@ export class DakproCJPublisher {
         this.fetchDetailsAndVariants();
     }
 
+    clearQueueAfterPublish() {
+        this.queue = [];
+        try {
+            localStorage.removeItem("dakpro_cj_bulk_queue");
+        } catch (_) { /* ignore */ }
+        if (Array.isArray(window.dpeBulkQueue)) {
+            window.dpeBulkQueue = [];
+        }
+        if (window.dpeActivePublisherPayload) {
+            window.dpeActivePublisherPayload.products = [];
+        }
+    }
+
+    goBackToImporter() {
+        clearTimeout(this.redirectTimer);
+        this.redirectTimer = null;
+        returnToCatalog();
+    }
+
     render() {
         const p = this.product || {};
         const baseUsd = Number(p.price || p.sellPrice || 0);
         const baseFcfa = Math.round(baseUsd * CONFIG.exchangeRate);
         const marginPct = (CONFIG.commissions.affiliation || 5) + (CONFIG.commissions.plateforme || 25);
         const suggestedPrice = computeTieredPrice(baseFcfa, marginPct, 0);
-        const rawDesc = parseDescription(p.description || "");
+        const rawDesc = verifyAndBuildDescription(p, "");
 
         this.container.innerHTML = `
         <style>
@@ -754,6 +798,7 @@ export class DakproCJPublisher {
         .dakpub-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
         .dakpub-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
         .dakpub-btn { padding:10px 14px; border-radius:7px; border:0; font-weight:700; font-size:12px; cursor:pointer; }
+        .dakpub-btn:disabled { opacity:.55; cursor:not-allowed; }
         .dakpub-btn-gold { background:linear-gradient(135deg,#D4AF37,#FFD700); color:#050505; }
         .dakpub-btn-green { background:linear-gradient(135deg,#15803d,#16a34a); color:#fff; border:1px solid #4ade80; }
         .dakpub-btn-dark { background:#23232c; color:#e5e7eb; border:1px solid #555; }
@@ -797,7 +842,7 @@ export class DakproCJPublisher {
                         <div id="dakpub-cart-result" style="margin-top:6px;color:#4ade80;font-weight:700;"></div>
                     </div>
                     <div class="dakpub-actions">
-                        <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-back-catalog">← Catalogue</button>
+                        <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-back-catalog">← Retour Importateur</button>
                         <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-prev-prod">◀ Préc.</button>
                         <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-next-prod">Suiv. ▶</button>
                     </div>
@@ -860,7 +905,7 @@ export class DakproCJPublisher {
 
                     <div class="dakpub-field" style="margin-top:10px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                            <label style="margin:0;">Description (7 langues générées dans R2 translations.json + meta.json)</label>
+                            <label style="margin:0;">Description vérifiée (7 langues générées dans R2 translations.json + meta.json)</label>
                             <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-translate-btn" style="padding:4px 9px;font-size:10px;">🌐 Traduire 7 langues</button>
                         </div>
                         <textarea id="dakpub-desc" rows="4">${escapeHtml(rawDesc)}</textarea>
@@ -951,8 +996,7 @@ export class DakproCJPublisher {
     bindEvents() {
         const $ = s => this.container.querySelector(s);
         $("#dakpub-back-catalog")?.addEventListener("click", () => {
-            clearTimeout(this.redirectTimer);
-            returnToCatalog();
+            this.goBackToImporter();
         });
         $("#dakpub-prev-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex - 1));
         $("#dakpub-next-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex + 1));
@@ -990,9 +1034,10 @@ export class DakproCJPublisher {
             const catEl = $("#dakpub-cat");
             if (!descEl) return;
             this.setStatus("● TRADUCTION 7 LANGUES...");
+            const verifiedDesc = verifyAndBuildDescription(this.product, descEl.value);
             this.translations = await buildTranslationsBundle(
                 nomEl?.value || this.product?.name || "",
-                descEl.value,
+                verifiedDesc,
                 catEl?.value || productCategoryValue
             );
             if (this.translations[this.selectedLang]?.description) {
@@ -1030,14 +1075,22 @@ export class DakproCJPublisher {
         if (el) el.textContent = msg;
     }
 
+    setActionsDisabled(disabled) {
+        const ids = ["#dakpub-publish-one", "#dakpub-publish-bulk", "#dakpub-translate-btn"];
+        ids.forEach(sel => {
+            const btn = this.container?.querySelector(sel);
+            if (btn) btn.disabled = Boolean(disabled);
+        });
+    }
+
     async fetchDetailsAndVariants() {
         const p = this.product;
         const affPct = Number(this.container?.querySelector("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation);
         const platPct = Number(this.container?.querySelector("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme);
 
-        if (p?.description && !Object.keys(this.translations).length) {
-            const parsed = parseDescription(p.description);
-            this.translations = await buildTranslationsBundle(p.name || "", parsed, productCategoryValue);
+        const verifiedDesc = verifyAndBuildDescription(p, "");
+        if (verifiedDesc && !Object.keys(this.translations).length) {
+            this.translations = await buildTranslationsBundle(p.name || "", verifiedDesc, productCategoryValue);
             const descEl = this.container?.querySelector("#dakpub-desc");
             if (descEl && this.translations[this.selectedLang]?.description) {
                 descEl.value = this.translations[this.selectedLang].description;
@@ -1216,8 +1269,8 @@ export class DakproCJPublisher {
             }
         );
 
+        const verifiedDescription = verifyAndBuildDescription(item, description);
         const texteR2Key = `${pubFolder}/contenu.txt`;
-        const texteComplet = typeof description === "string" ? description.trim() : "";
         let finalTexteUrl = "";
         let finalTexteKey = "";
 
@@ -1227,14 +1280,16 @@ export class DakproCJPublisher {
 
         const translationsBundle = providedTranslations && Object.keys(providedTranslations).length
             ? providedTranslations
-            : await buildTranslationsBundle(nom, texteComplet, categorie);
+            : await buildTranslationsBundle(nom, verifiedDescription, categorie);
+
+        const preparedTiers = normalizeTiers(tiers, prixBase, affPct + platPct);
 
         const pricesByCurrency = {};
         for (const c of SUPPORTED_CURRENCIES) {
             pricesByCurrency[c.code] = {
                 unit: convertCurrencyStable(prix, c.code, CONFIG.exchangeRate),
                 promo: promoValue ? convertCurrencyStable(promoValue, c.code, CONFIG.exchangeRate) : null,
-                tiers: preparedTiersPlaceholder(tiers, prixBase, affPct + platPct, c.code)
+                tiers: preparedTiersPlaceholder(preparedTiers, prixBase, affPct + platPct, c.code)
             };
         }
 
@@ -1248,11 +1303,9 @@ export class DakproCJPublisher {
             ...preparedVariants.map(v => v.image)
         ])).filter(Boolean);
 
-        const preparedTiers = normalizeTiers(tiers, prixBase, affPct + platPct);
-
-        const txtPromise = texteComplet.length > 0
+        const txtPromise = verifiedDescription.length > 0
             ? uploadFileToR2({
-                fileOrBlob: new Blob([texteComplet], { type: "text/plain;charset=utf-8" }),
+                fileOrBlob: new Blob([verifiedDescription], { type: "text/plain;charset=utf-8" }),
                 key: texteR2Key,
                 contentType: "text/plain; charset=utf-8"
             }).then(up => {
@@ -1292,7 +1345,7 @@ export class DakproCJPublisher {
             image: finalImageUrl,
             imageKey: finalImageKey,
             gallery,
-            description: texteComplet,
+            description: verifiedDescription,
             description_raw: parseDescription(item.description || ""),
             contenuUrl: finalTexteUrl,
             variantes: preparedVariants,
@@ -1348,6 +1401,9 @@ export class DakproCJPublisher {
     }
 
     async publishCurrentProduct() {
+        if (this.bulkPublishing) return;
+        this.setActionsDisabled(true);
+
         const $ = s => this.container.querySelector(s);
         const item = this.product || {};
         const nom = ($("#dakpub-nom")?.value || item.name || "Produit CJ").trim();
@@ -1360,56 +1416,66 @@ export class DakproCJPublisher {
         const stockTotal = Math.max(0, Number($("#dakpub-stock")?.value ?? item.stock ?? 50));
         const isFlash = Boolean($("#dakpub-flash")?.checked);
         const isRecommande = Boolean($("#dakpub-reco")?.checked);
-        const description = $("#dakpub-desc")?.value || "";
+        const description = verifyAndBuildDescription(item, $("#dakpub-desc")?.value || "");
         const usd = Number($("#dakpub-cj-usd")?.value ?? item.price ?? item.sellPrice ?? 0);
         const prixBase = Math.round(usd * CONFIG.exchangeRate);
         const user = this.auth?.currentUser;
 
         this.setStatus("● PUBLICATION R2...");
-        this.setProgress("Envoi médias, 7 langues, devises & métadonnées vers R2...", 35);
+        this.setProgress("Vérification description, médias, 7 langues & métadonnées R2...", 35);
 
-        const res = await this.publishSingleEntry(item, {
-            nom,
-            vendeurNom: user?.displayName || "DAKPRO ÉLITE",
-            vendeurUid: user?.uid || "anonymous",
-            prixBase,
-            prix,
-            promoValue,
-            stockTotal,
-            description,
-            translations: this.translations,
-            variantes: this.variants.length ? this.variants : variantsArray,
-            tiers: wholesaleTiersArray,
-            image: item.image,
-            categorie,
-            affPct,
-            platPct,
-            isFlash,
-            isRecommande
-        });
+        try {
+            const res = await this.publishSingleEntry(item, {
+                nom,
+                vendeurNom: user?.displayName || "DAKPRO ÉLITE",
+                vendeurUid: user?.uid || "anonymous",
+                prixBase,
+                prix,
+                promoValue,
+                stockTotal,
+                description,
+                translations: this.translations,
+                variantes: this.variants.length ? this.variants : variantsArray,
+                tiers: wholesaleTiersArray,
+                image: item.image,
+                categorie,
+                affPct,
+                platPct,
+                isFlash,
+                isRecommande
+            });
 
-        this.setProgress(`Publié (${res.prodId}) — Retour automatique vers l'importateur...`, 100);
-        this.setStatus("● PUBLIÉ");
+            this.clearQueueAfterPublish();
+            this.setProgress(`✅ Publié avec succès (${res.prodId}) — Retour vers l'importateur...`, 100);
+            this.setStatus("● PUBLIÉ");
 
-        clearTimeout(this.redirectTimer);
-        this.redirectTimer = setTimeout(() => {
-            returnToCatalog();
-        }, CONFIG.REDIRECT_DELAY_MS);
+            clearTimeout(this.redirectTimer);
+            this.redirectTimer = setTimeout(() => {
+                this.goBackToImporter();
+            }, CONFIG.REDIRECT_DELAY_MS);
 
-        return res;
+            return res;
+        } catch (err) {
+            this.setStatus("● ERREUR");
+            this.setProgress(`Erreur de publication : ${err?.message || err}`, 0);
+            this.setActionsDisabled(false);
+            throw err;
+        }
     }
 
     async publishQueueInBulk() {
-        if (this.bulkPublishing) return;
+        if (this.bulkPublishing || this.bulkCompleted) return;
         this.bulkPublishing = true;
+        this.setActionsDisabled(true);
         this.setStatus("● LOT EN COURS...");
 
-        const total = this.queue.length;
+        const queueSnapshot = this.queue.slice();
+        const total = queueSnapshot.length;
         let done = 0;
 
         try {
             await mapWithConcurrency(
-                this.queue,
+                queueSnapshot,
                 CONFIG.R2.bulkConcurrency,
                 async (item) => {
                     const affPct = CONFIG.commissions.affiliation;
@@ -1421,8 +1487,8 @@ export class DakproCJPublisher {
                     const vars = Array.isArray(item.variants) && item.variants.length
                         ? item.variants
                         : await this.fetchVariantsForItem(item, affPct, platPct);
-                    const rawDesc = parseDescription(item.description || "");
-                    const translations = await buildTranslationsBundle(item.name || "Produit CJ", rawDesc, categorie);
+                    const verifiedDesc = verifyAndBuildDescription(item, "");
+                    const translations = await buildTranslationsBundle(item.name || "Produit CJ", verifiedDesc, categorie);
                     const user = this.auth?.currentUser;
 
                     await this.publishSingleEntry(item, {
@@ -1433,7 +1499,7 @@ export class DakproCJPublisher {
                         prix,
                         promoValue: null,
                         stockTotal: Number(item.stock || 50),
-                        description: translations.fr?.description || rawDesc,
+                        description: translations.fr?.description || verifiedDesc,
                         translations,
                         variantes: vars,
                         tiers: extractCJWholesaleTiers(item.rawDetail || {}, {}, item, prixBase, affPct + platPct),
@@ -1450,11 +1516,21 @@ export class DakproCJPublisher {
                 },
                 CONFIG.R2.bulkPauseMs
             );
-            this.setStatus(`● LOT TERMINÉ (${done}/${total})`);
+
+            this.bulkCompleted = true;
+            this.clearQueueAfterPublish();
+            this.setStatus(`● PUBLIÉ (${done}/${total})`);
+            this.setProgress(`✅ Publié avec succès (${done}/${total}) — Retour vers l'importateur...`, 100);
+
+            clearTimeout(this.redirectTimer);
+            this.redirectTimer = setTimeout(() => {
+                this.goBackToImporter();
+            }, CONFIG.REDIRECT_DELAY_MS);
         } catch (err) {
             console.error("Erreur publication en masse:", err);
             this.setStatus("● ERREUR LOT");
             this.setProgress(`Erreur après ${done}/${total} : ${err?.message || err}`, (done / total) * 100);
+            this.setActionsDisabled(false);
         } finally {
             this.bulkPublishing = false;
         }
