@@ -1,5 +1,5 @@
 // ============================================================
-// DAKPRO ÉLITE — dakpro-cj-publisher-r2.js
+// DAKPRO ÉLITE — dakpro-cj-publisher.js
 // MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
 // DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES,
 // PALIERS GROS / DÉTAIL + CALCULATRICE & EN MASSE
@@ -642,10 +642,6 @@ export class DakproCJPublisher {
         this.fetchDetailsAndVariants();
     }
 
-    // ... (méthodes render, renderWholesaleTiers, updateTierCalculator, renderQueueGrid,
-    //      selectQueueItem, initSelectorLogic, updateCalculations, setupEvents,
-    //      renderVariantCards inchangées pour préserver 100 % de l'UI)
-
     async fetchVariantsForItem(item, affPct, platPct) {
         if (!item || !item.pid) return [];
         const cacheKey = `${item.pid}_${affPct}_${platPct}`;
@@ -682,7 +678,6 @@ export class DakproCJPublisher {
         }
     }
 
-    // Index Firebase ultra-léger (minimisé pour rapidité et quota RTDB)
     buildPayloadForItem(item, options = {}) {
         const {
             prodId: forcedProdId,
@@ -769,7 +764,6 @@ export class DakproCJPublisher {
             txtUploaded: false
         };
 
-        // 1. Image principale + 2. Variantes (avec déduplication URL + concurrence contrôlée)
         const mirroredMain = await mirrorRemoteImageToR2(image, imageR2Key, urlCache);
         const finalImageUrl = mirroredMain.url;
         const finalImageKey = mirroredMain.key || imageR2Key;
@@ -798,7 +792,6 @@ export class DakproCJPublisher {
             }
         );
 
-        // 3. & 4. Description longue (contenu.txt) + Pack complet (meta.json) en parallèle
         const texteR2Key = `${pubFolder}/contenu.txt`;
         const texteComplet = typeof description === "string" ? description.trim() : "";
         let finalTexteUrl = "";
@@ -868,7 +861,6 @@ export class DakproCJPublisher {
 
         await Promise.all([txtPromise, metaPromise]);
 
-        // 5. Écriture légère dans Firebase Realtime Database
         const { payload } = this.buildPayloadForItem(item, {
             prodId,
             nom,
