@@ -301,7 +301,9 @@ const CONFIG = {
         bucket: "dakproelite-stockage",
         endpoint: "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com",
         workerUrl: "https://dakpro-upload-signer.dakproelite-f21.workers.dev",
-        path: "publications/"
+        path: "publications/",
+        maxVariantsR2: 30,
+        variantConcurrency: 4
     },
     exchangeRate: 655,
     marginPercent: 30,
@@ -348,13 +350,33 @@ function sanitizeFileName(str = "variante") {
         .replace(/^_|_$/g, "") || "variante";
 }
 
+function extensionFromMime(mime = "") {
+    const m = String(mime).toLowerCase();
+    if (m.includes("webp")) return "webp";
+    if (m.includes("png")) return "png";
+    if (m.includes("gif")) return "gif";
+    return "jpg";
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+    const results = new Array(items.length);
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (cursor < items.length) {
+            const idx = cursor++;
+            results[idx] = await mapper(items[idx], idx);
+        }
+    });
+    await Promise.all(workers);
+    return results;
+}
+
 async function uploadFileToR2({ fileOrBlob, key, contentType }) {
     const formData = new FormData();
     formData.append("file", fileOrBlob);
     formData.append("key", key);
     formData.append("contentType", contentType || fileOrBlob.type || "application/octet-stream");
 
-    // Ne jamais définir manuellement Content-Type avec FormData
     const response = await fetch(CONFIG.R2.workerUrl, {
         method: "POST",
         body: formData
@@ -389,14 +411,43 @@ async function mirrorRemoteImageToR2(imageUrl, key) {
         const imgResp = await fetch(cleaned);
         if (!imgResp.ok) return { url: cleaned, key, uploaded: false };
         const imgBlob = await imgResp.blob();
+        const mime = imgBlob.type || "image/jpeg";
+        const ext = extensionFromMime(mime);
+        const normalizedKey = key.replace(/\.(webp|jpg|jpeg|png|gif)$/i, `.${ext}`);
         const uploaded = await uploadFileToR2({
             fileOrBlob: imgBlob,
-            key,
-            contentType: imgBlob.type || "image/webp"
+            key: normalizedKey,
+            contentType: mime
         });
         return { url: uploaded.url, key: uploaded.key, uploaded: true };
     } catch (_) {
         return { url: cleaned, key, uploaded: false };
+    }
+}
+
+export async function loadProductBundleFromR2(product = {}) {
+    const url = product.metaUrl || (
+        product.metaKey
+            ? `${CONFIG.R2.workerUrl}/?key=${encodeURIComponent(product.metaKey)}`
+            : ""
+    );
+    if (!url) {
+        return {
+            description: product.apercu || product.apercuTexte || "",
+            variantes: Array.isArray(product.variantes) ? product.variantes : [],
+            gallery: product.img ? [product.img] : []
+        };
+    }
+    try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+    } catch (_) {
+        return {
+            description: product.apercu || product.apercuTexte || "",
+            variantes: Array.isArray(product.variantes) ? product.variantes : [],
+            gallery: product.img ? [product.img] : []
+        };
     }
 }
 
@@ -1214,17 +1265,17 @@ export class DakproCJPublisher {
         });
     }
 
+    // Payload RTDB ultra-léger : uniquement les clés minimales pour l'affichage & le lien R2
     buildPayloadForItem(item, options = {}) {
         const {
             prodId: forcedProdId,
             nom,
-            vendeurNom,
             prixBase,
             prix,
-            promoValue,
-            description,
-            variantes,
-            image,
+            promoValue = null,
+            description = "",
+            variantes = [],
+            image = "",
             categorie,
             affPct,
             platPct,
@@ -1233,73 +1284,48 @@ export class DakproCJPublisher {
             vendeurUid,
             r2Key = "",
             imageUrl = "",
+            metaKey = "",
+            metaUrl = "",
             texteR2Key = "",
-            texteUrl = "",
-            apercuTexte = ""
+            texteUrl = ""
         } = options;
 
         const margeAppliquee = affPct + platPct;
         const prodId = forcedProdId || push(ref(this.db, CONFIG.FIREBASE_PATH)).key;
-        const baseUrl = window.location.origin + window.location.pathname;
-        const lienAffiliation = `${baseUrl}?produit=${prodId}&ref=${vendeurUid}`;
         const finalImage = cleanImageUrl(imageUrl || image);
-        const compactVariants = (variantes || []).slice(0, 12).map((v, i) => ({
-            id: v.id || `var_${i}`,
-            couleur: v.couleur || `Variante ${i + 1}`,
-            prix: v.prix ?? prix,
-            stock: v.stock ?? 10,
-            image: cleanImageUrl(v.image || finalImage),
-            r2Key: v.r2Key || ""
-        }));
+        const compactSnippet = String(description || "").replace(/\s+/g, " ").trim().slice(0, 90);
 
-        const now = new Date();
-        const dateStr = now.toLocaleDateString("fr-FR", { day: '2-digit', month: '2-digit', year: 'numeric' });
-        const timeStr = now.toLocaleTimeString("fr-FR", { hour: '2-digit', minute: '2-digit' });
-
-        return {
-            prodId,
-            payload: {
-                id: prodId,
-                nom: nom,
-                nom_en: nom,
-                titre: nom,
-                apercuTexte: apercuTexte || String(description || "").slice(0, 160),
-                fournisseur: "CJdropshipping",
-                cjPid: String(item.pid || ""),
-                vendeurNom: vendeurNom,
-                vendeurId: vendeurUid,
-                categorie: categorie,
-                sousCategorie: categorie,
-                prix: prix,
-                prixBase: prixBase,
-                margePourcentage: margeAppliquee,
-                prixPromo: promoValue,
-                devise: "FCFA",
-                variantes: compactVariants,
-                stockage: "r2",
-                r2Bucket: CONFIG.R2.bucket,
-                r2Key: r2Key || `${CONFIG.R2.path}${prodId}/image.webp`,
-                image: finalImage,
-                imageUrl: finalImage,
-                texteR2Key: texteR2Key,
-                texteUrl: texteUrl || "",
-                isFlash: isFlash,
-                isRecommande: isRecommande,
-                lienAffiliation: lienAffiliation,
-                commissions: {
-                    seller: Math.max(0, 100 - margeAppliquee),
-                    affiliate: affPct,
-                    platform: platPct,
-                    affiliation: affPct,
-                    plateforme: platPct
-                },
-                actif: true,
-                createdBy: vendeurUid,
-                createdAt: serverTimestamp(),
-                datePublication: dateStr,
-                heurePublication: timeStr
-            }
+        const payload = {
+            id: prodId,
+            nom: String(nom || "").slice(0, 120),
+            cat: String(categorie || "").slice(0, 80),
+            prix: prix,
+            prixBase: prixBase,
+            devise: "FCFA",
+            fournisseur: "CJ",
+            pid: String(item.pid || "").slice(0, 48),
+            ref: String(vendeurUid || "").slice(0, 48),
+            img: finalImage,
+            imgKey: r2Key || `${CONFIG.R2.path}${prodId}/image.jpg`,
+            metaKey: metaKey || `${CONFIG.R2.path}${prodId}/meta.json`,
+            metaUrl: metaUrl || "",
+            txtKey: texteR2Key || "",
+            txtUrl: texteUrl || "",
+            apercu: compactSnippet,
+            vCount: Array.isArray(variantes) ? variantes.length : 0,
+            marge: margeAppliquee,
+            comm: `${affPct}/${platPct}`,
+            flash: Boolean(isFlash),
+            reco: Boolean(isRecommande),
+            actif: true,
+            createdAt: serverTimestamp()
         };
+
+        if (promoValue && promoValue > 0) {
+            payload.promo = promoValue;
+        }
+
+        return { prodId, payload };
     }
 
     async publishSingleEntry(item, options = {}) {
@@ -1323,22 +1349,36 @@ export class DakproCJPublisher {
         const newRef = push(ref(this.db, CONFIG.FIREBASE_PATH));
         const prodId = newRef.key;
         const pubFolder = `${CONFIG.R2.path}${prodId}`;
-        const imageR2Key = `${pubFolder}/image.webp`;
+        const imageR2Key = `${pubFolder}/image.jpg`;
 
+        // 1. Image principale -> R2
         const mirroredMain = await mirrorRemoteImageToR2(image, imageR2Key);
         const finalImageUrl = mirroredMain.url;
         const finalImageKey = mirroredMain.key || imageR2Key;
 
-        const preparedVariants = (variantes || []).slice(0, 12).map((v, idx) => {
-            const safeColor = sanitizeFileName(v.couleur || `variante_${idx + 1}`);
-            return {
-                ...v,
-                image: cleanImageUrl(v.image || finalImageUrl),
-                r2Bucket: CONFIG.R2.bucket,
-                r2Key: `${pubFolder}/variantes/${idx + 1}_${safeColor}.webp`
-            };
-        });
+        // 2. Images de toutes les variantes -> R2 (avec concurrence limitée)
+        const limitedVariants = (variantes || []).slice(0, CONFIG.R2.maxVariantsR2);
+        const preparedVariants = await mapWithConcurrency(
+            limitedVariants,
+            CONFIG.R2.variantConcurrency,
+            async (v, idx) => {
+                const safeColor = sanitizeFileName(v.couleur || `variante_${idx + 1}`);
+                const varKey = `${pubFolder}/variantes/${idx + 1}_${safeColor}.jpg`;
+                const varSrc = cleanImageUrl(v.image || finalImageUrl);
+                const mirroredVar = await mirrorRemoteImageToR2(varSrc, varKey);
+                return {
+                    id: v.id || `var_${idx}`,
+                    couleur: v.couleur || `Variante ${idx + 1}`,
+                    prix: v.prix ?? prix,
+                    stock: v.stock ?? 10,
+                    image: mirroredVar.url,
+                    r2Bucket: CONFIG.R2.bucket,
+                    r2Key: mirroredVar.key || varKey
+                };
+            }
+        );
 
+        // 3. Description longue / texte -> R2
         const texteR2Key = `${pubFolder}/contenu.txt`;
         const texteComplet = typeof description === "string" ? description.trim() : "";
         let finalTexteUrl = "";
@@ -1360,10 +1400,59 @@ export class DakproCJPublisher {
             }
         }
 
+        // 4. Pack complet (variantes + langues + galerie + description) -> R2 meta.json
+        const metaKey = `${pubFolder}/meta.json`;
+        let finalMetaUrl = "";
+        let finalMetaKey = "";
+        const gallery = Array.from(new Set([
+            finalImageUrl,
+            ...(Array.isArray(item.gallery) ? item.gallery.map(cleanImageUrl) : []),
+            ...preparedVariants.map(v => v.image)
+        ])).filter(Boolean);
+
+        const metaBundle = {
+            id: prodId,
+            cjPid: String(item.pid || ""),
+            nom,
+            nom_en: item.productNameEn || item.name_en || nom,
+            categorie,
+            vendeurNom,
+            vendeurId: vendeurUid,
+            prix,
+            prixBase,
+            prixPromo: promoValue,
+            devise: "FCFA",
+            image: finalImageUrl,
+            imageKey: finalImageKey,
+            gallery,
+            description: texteComplet,
+            contenuUrl: finalTexteUrl,
+            variantes: preparedVariants,
+            commissions: {
+                seller: Math.max(0, 100 - (affPct + platPct)),
+                affiliate: affPct,
+                platform: platPct
+            }
+        };
+
+        try {
+            const metaBlob = new Blob([JSON.stringify(metaBundle)], { type: "application/json;charset=utf-8" });
+            const uploadedMeta = await uploadFileToR2({
+                fileOrBlob: metaBlob,
+                key: metaKey,
+                contentType: "application/json; charset=utf-8"
+            });
+            finalMetaUrl = uploadedMeta.url;
+            finalMetaKey = uploadedMeta.key;
+        } catch (_) {
+            finalMetaUrl = "";
+            finalMetaKey = "";
+        }
+
+        // 5. Écriture légère dans Firebase Realtime Database
         const { payload } = this.buildPayloadForItem(item, {
             prodId,
             nom,
-            vendeurNom,
             prixBase,
             prix,
             promoValue,
@@ -1378,13 +1467,14 @@ export class DakproCJPublisher {
             vendeurUid,
             r2Key: finalImageKey,
             imageUrl: finalImageUrl,
+            metaKey: finalMetaKey || metaKey,
+            metaUrl: finalMetaUrl,
             texteR2Key: finalTexteKey,
-            texteUrl: finalTexteUrl,
-            apercuTexte: texteComplet.slice(0, 160)
+            texteUrl: finalTexteUrl
         });
 
         await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
-        return { prodId, payload };
+        return { prodId, payload, metaUrl: finalMetaUrl };
     }
 
     async publishSingleProduct() {
