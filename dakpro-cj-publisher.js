@@ -87,6 +87,10 @@ function escapeAttr(str = "") {
     .replace(/>/g, "&gt;");
 }
 
+function escapeHtml(str = "") {
+  return escapeAttr(str).replace(/'/g, "&#39;");
+}
+
 const KEYWORD_RULES = [
   { cat: "Smartphones & Téléphones", keys: ["smartphone", "telephone", "phone", "iphone", "android", "galaxy", "redmi", "tecno", "infinix", "mobile"] },
   { cat: "Coques, Films & Supports Téléphone", keys: ["coque", "phone case", "screen protector", "film trempe", "support telephone", "magsafe"] },
@@ -100,13 +104,11 @@ const KEYWORD_RULES = [
   { cat: "TV Box Android & Projecteurs", keys: ["projecteur", "projector", "tv box", "android tv", "mini projecteur"] },
   { cat: "Consoles & Manettes Jeux Vidéo", keys: ["manette", "gamepad", "joystick", "console", "gaming", "ps5", "ps4", "retro gaming"] },
   { cat: "Appareils Photo, Trépieds & Ring Light", keys: ["ring light", "trepied", "tripod", "appareil photo", "camera photo", "gimbal", "stabilisateur", "micro"] },
-
   { cat: "Montres Connectées (Smartwatch)", keys: ["smartwatch", "montre connectee", "fitness tracker", "watch ultra", "band"] },
   { cat: "Montres Homme & Femme", keys: ["montre", "watch", "quartz", "chronographe", "bracelet montre"] },
   { cat: "Bagues, Colliers & Bracelets", keys: ["bague", "ring", "collier", "necklace", "bracelet", "chaine", "pendentif"] },
   { cat: "Boucles d'Oreilles & Parures", keys: ["boucle d oreille", "earring", "parure", "jewelry set"] },
   { cat: "Lunettes de Soleil & Vue", keys: ["lunette", "sunglasses", "glasses", "solaire", "monture"] },
-
   { cat: "Perruques & Mèches Naturelles", keys: ["perruque", "wig", "meche", "hair", "lace", "frontal", "closure", "cheveux"] },
   { cat: "Maquillage & Rouge à Lèvres", keys: ["maquillage", "makeup", "rouge a levres", "lipstick", "lip gloss", "fond de teint", "eyeliner", "mascara", "fard"] },
   { cat: "Soins Visage & Corps", keys: ["serum", "creme visage", "skincare", "soin visage", "soin corps", "lotion", "nettoyant visage", "masque visage"] },
@@ -115,7 +117,6 @@ const KEYWORD_RULES = [
   { cat: "Tondeuses, Sèche-Cheveux & Lisseurs", keys: ["tondeuse", "trimmer", "clipper", "seche cheveux", "hair dryer", "lisseur", "hair straightener", "epilateur"] },
   { cat: "Santé, Massage & Bien-être", keys: ["massage", "massager", "pistolet massage", "therapie", "posture", "orthopedique", "sante", "bien etre"] },
   { cat: "Compléments & Soins Bien-être", keys: ["complement", "vitamine", "detox", "bien etre"] },
-
   { cat: "Baskets & Sneakers Homme/Femme", keys: ["basket", "sneaker", "running shoe", "chaussure sport", "tennis"] },
   { cat: "Talons, Sandales & Escarpins", keys: ["talon", "heel", "sandale", "sandal", "escarpin", "mule"] },
   { cat: "Mocassins & Chaussures Ville", keys: ["mocassin", "loafer", "chaussure ville", "dress shoe", "oxford"] },
@@ -123,12 +124,10 @@ const KEYWORD_RULES = [
   { cat: "Claquettes & Pantoufles", keys: ["claquette", "slipper", "pantoufle", "slide", "tong"] },
   { cat: "Chaussures Bébé", keys: ["chaussure bebe", "baby shoe", "chausson bebe"] },
   { cat: "Chaussures Enfants", keys: ["chaussure enfant", "kid shoe", "children shoe"] },
-
   { cat: "Sacs à Main & Pochettes", keys: ["sac a main", "handbag", "pochette", "clutch", "tote bag", "shoulder bag"] },
   { cat: "Sacs à Dos & Cartables", keys: ["sac a dos", "backpack", "cartable", "school bag"] },
   { cat: "Valises & Sacs de Voyage", keys: ["valise", "luggage", "sac de voyage", "travel bag", "duffel"] },
   { cat: "Portefeuilles & Porte-Cartes", keys: ["portefeuille", "wallet", "porte carte", "card holder"] },
-
   { cat: "Robes & Jupes", keys: ["robe", "dress", "jupe", "skirt"] },
   { cat: "Hauts & Blouses", keys: ["blouse", "haut", "crop top", "tunique", "camisole"] },
   { cat: "Jeans & Pantalons Femme", keys: ["jean femme", "pantalon femme", "legging", "yoga pants"] },
@@ -138,7 +137,6 @@ const KEYWORD_RULES = [
   { cat: "Pulls, Cardigans & Sweats Femme", keys: ["pull femme", "sweat femme", "hoodie femme"] },
   { cat: "Combinaisons & Ensembles Femme", keys: ["combinaison", "jumpsuit", "ensemble femme", "co ord"] },
   { cat: "Habits Femme", keys: ["femme", "women", "woman", "lady", "female"] },
-
   { cat: "T-Shirts & Polos", keys: ["t shirt", "tshirt", "polo", "tee"] },
   { cat: "Chemises & Costumes", keys: ["chemise", "shirt", "costume", "suit", "cravate"] },
   { cat: "Pantalons & Survêtements", keys: ["survetement", "tracksuit", "jogging", "pantalon", "pants", "trousers", "short"] },
@@ -146,17 +144,14 @@ const KEYWORD_RULES = [
   { cat: "Sous-Vêtements & Chaussettes", keys: ["boxer", "chaussette", "sock", "sous vetement", "underwear"] },
   { cat: "Casquettes, Chapeaux & Ceintures", keys: ["casquette", "cap", "chapeau", "hat", "ceinture", "belt", "bonnet"] },
   { cat: "Habits Homme", keys: ["homme", "men", "man", "male"] },
-
   { cat: "Puériculture & Biberons", keys: ["biberon", "puericulture", "baby bottle", "tire lait", "bavoir"] },
   { cat: "Vêtements Bébé & Enfant", keys: ["vetement bebe", "vetement enfant", "baby clothes", "kids clothes", "romper", "body bebe"] },
   { cat: "Chaussures & Chaussons Bébé", keys: ["chausson", "baby booties"] },
   { cat: "Poussettes, Porte-Bébés & Lits", keys: ["poussette", "stroller", "porte bebe", "baby carrier", "lit bebe"] },
-
   { cat: "Voitures Télécommandées & Drones", keys: ["drone", "rc car", "voiture telecommandee", "quadcopter"] },
   { cat: "Dessins Animés & Figurines", keys: ["figurine", "anime", "action figure", "doll", "poupee"] },
   { cat: "Jeux de Société & Loisirs Créatifs", keys: ["jeu de societe", "puzzle", "loisir creatif", "montessori"] },
   { cat: "Jouets Éducatifs & Peluches", keys: ["peluche", "plush", "jouet", "toy", "jouet educatif"] },
-
   { cat: "Motos Électriques", keys: ["moto electrique", "electric motorcycle", "e bike"] },
   { cat: "Scooters & Trottinettes", keys: ["trottinette", "scooter", "kick scooter"] },
   { cat: "Batteries & Chargeurs Moto", keys: ["batterie moto", "chargeur moto"] },
@@ -171,7 +166,6 @@ const KEYWORD_RULES = [
   { cat: "Moteur, Carburateur & Bougie", keys: ["moteur", "engine", "carburateur", "bougie", "spark plug", "filtre a air"] },
   { cat: "Accessoires Intérieur/Extérieur Auto", keys: ["accessoire voiture", "car accessory", "support voiture", "housse siege", "led voiture"] },
   { cat: "Pièces Détachées Auto & Moto", keys: ["piece auto", "piece moto", "auto parts", "car parts"] },
-
   { cat: "Ustensiles de Cuisine & Marmites", keys: ["marmite", "casserole", "poele", "ustensile cuisine", "cookware", "couteau cuisine", "planche decouper"] },
   { cat: "Petit Électroménager (Blender, Air Fryer)", keys: ["air fryer", "friteuse", "blender", "mixer", "hachoir", "gaufrier", "petit electromenager"] },
   { cat: "Cafetières, Bouilloires & Mixeurs", keys: ["bouilloire", "kettle", "cafetiere", "coffee maker", "mousseur lait"] },
@@ -182,20 +176,17 @@ const KEYWORD_RULES = [
   { cat: "Lampes, Veilleuses & Éclairage Ambiance", keys: ["veilleuse", "night light", "lampe", "lamp", "ruban led", "led strip", "eclairage"] },
   { cat: "Aspirateurs & Nettoyage Maison", keys: ["aspirateur", "vacuum", "balai", "serpillere", "mop", "nettoyage"] },
   { cat: "Salle de Bain & Robinetterie", keys: ["salle de bain", "robinet", "douche", "shower", "porte savon", "bathroom"] },
-
   { cat: "Panneaux, Onduleurs & Kits Solaires", keys: ["solaire", "solar", "panneau solaire", "onduleur", "inverter", "mppt", "batterie solaire"] },
   { cat: "Projecteurs, Lampadaires & Ampoules LED", keys: ["projecteur led", "lampadaire", "ampoule", "bulb", "floodlight", "street light"] },
   { cat: "Perceuses & Outils Électriques", keys: ["perceuse", "drill", "visseuse", "meuleuse", "outil electrique", "power tool", "scie"] },
   { cat: "Coffrets à Outils & Quincaillerie", keys: ["coffret outils", "tournevis", "cle", "pince", "quincaillerie", "tool kit", "metre"] },
   { cat: "Serrures Connectées & Alarmes", keys: ["serrure", "smart lock", "alarme", "alarm", "cadenas", "capteur"] },
-
   { cat: "Football, Basketball & Sports Collectifs", keys: ["football", "soccer", "basketball", "ballon", "protege tibia"] },
   { cat: "Fitness, Musculation & Yoga", keys: ["fitness", "yoga", "musculation", "halteres", "resistance band", "corde a sauter", "tapis yoga"] },
   { cat: "Vélos & Accessoires Cyclisme", keys: ["velo", "bicycle", "bike", "cyclisme", "pompe velo", "lumiere velo"] },
   { cat: "Camping, Tentes & Randonnée", keys: ["camping", "tente", "tent", "randonnee", "hiking", "glaciere", "lampe frontale"] },
   { cat: "Pêche & Chasse", keys: ["peche", "fishing", "leurre", "canne a peche", "chasse"] },
   { cat: "Instruments de Musique & Studio", keys: ["guitare", "microphone studio", "musique", "music", "piano", "clavier musical"] },
-
   { cat: "Jardinage, Arrosage & Agriculture", keys: ["jardinage", "garden", "arrosage", "irrigation", "pulverisateur", "plante", "agriculture"] },
   { cat: "Accessoires Chiens, Chats & Animaux", keys: ["chien", "chat", "dog", "cat", "pet", "laisse", "harnais", "jouet chat", "jouet chien"] },
   { cat: "Toilettage & Gamelles Animaux", keys: ["gamelle", "pet bowl", "toilettage", "grooming", "litiere"] },
@@ -312,10 +303,11 @@ const CONFIG = {
         workerUrl: "https://dakpro-upload-signer.dakproelite-f21.workers.dev",
         path: "publications/",
         maxVariantsR2: 30,
-        variantConcurrency: 6,
+        variantConcurrency: 5,
         bulkConcurrency: 2,
+        bulkPauseMs: 350,
         fetchTimeoutMs: 12000,
-        uploadTimeoutMs: 20000
+        uploadTimeoutMs: 22000
     },
     exchangeRate: 655,
     marginPercent: 30,
@@ -342,6 +334,10 @@ let productCategoryValue = "Équipements Commerce & Emballage";
 let manualCategoryOverride = null;
 const variantFetchCache = new Map();
 
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -352,17 +348,15 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 function cleanImageUrl(url) {
     if (!url) return "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png";
     let trimmed = String(url).trim();
-    if (trimmed.startsWith("//")) {
-        return "https:" + trimmed;
-    }
+    if (trimmed.startsWith("//")) return "https:" + trimmed;
     return trimmed;
 }
 
 function parseDescription(rawDesc) {
     if (!rawDesc) return "";
-    let tempDiv = document.createElement("div");
+    const tempDiv = document.createElement("div");
     tempDiv.innerHTML = rawDesc;
-    let text = tempDiv.textContent || tempDiv.innerText || "";
+    const text = tempDiv.textContent || tempDiv.innerText || "";
     return text.trim() ? text.trim() : rawDesc;
 }
 
@@ -468,13 +462,16 @@ function extractCJWholesaleTiers(dataObj = {}, json = {}, item = {}, basePriceFC
     return normalizeTiers(CONFIG.defaultWholesaleTiers, basePriceFCFA, marginPct);
 }
 
-async function mapWithConcurrency(items, concurrency, mapper) {
+async function mapWithConcurrency(items, concurrency, mapper, pauseMs = 0) {
     const results = new Array(items.length);
     let cursor = 0;
     const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
         while (cursor < items.length) {
             const idx = cursor++;
             results[idx] = await mapper(items[idx], idx);
+            if (pauseMs > 0 && cursor < items.length) {
+                await sleep(pauseMs);
+            }
         }
     });
     await Promise.all(workers);
@@ -508,31 +505,22 @@ async function uploadFileToR2({ fileOrBlob, key, contentType }) {
         throw new Error("Réponse Cloudflare R2 incomplète : url ou key manquante.");
     }
 
-    return {
-        url: data.url,
-        key: data.key
-    };
+    return { url: data.url, key: data.key };
 }
 
 async function fetchImageBlobWithFallback(url) {
     try {
         const imgResp = await fetchWithTimeout(url, { mode: "cors" }, CONFIG.R2.fetchTimeoutMs);
-        if (imgResp.ok) {
-            return await imgResp.blob();
-        }
+        if (imgResp.ok) return await imgResp.blob();
     } catch (_) {
-        // Fallback proxy CJ si CORS ou timeout
+        // Fallback proxy CJ
     }
 
     const proxyUrl = `${CONFIG.API}?action=proxy_image&url=${encodeURIComponent(url)}`;
     const proxyResp = await fetchWithTimeout(proxyUrl, {}, CONFIG.R2.fetchTimeoutMs);
-    if (!proxyResp.ok) {
-        throw new Error(`HTTP ${proxyResp.status}`);
-    }
+    if (!proxyResp.ok) throw new Error(`HTTP ${proxyResp.status}`);
     const contentType = proxyResp.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-        throw new Error("Proxy JSON non-image");
-    }
+    if (contentType.includes("application/json")) throw new Error("Proxy JSON non-image");
     return await proxyResp.blob();
 }
 
@@ -621,12 +609,19 @@ export class DakproCJPublisher {
         this.activeIndex = 0;
         this.queuePage = 1;
         this.queuePageSize = 50;
+        this.bulkPublishing = false;
 
         this.product = this.queue[0] || {};
         this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
 
         this.containerId = containerId;
         this.container = document.getElementById(containerId);
+        if (!this.container) {
+            this.container = document.createElement("div");
+            this.container.id = containerId;
+            document.body.appendChild(this.container);
+        }
+
         this.db = getDatabase();
         this.auth = getAuth();
         this.variants = [];
@@ -639,15 +634,182 @@ export class DakproCJPublisher {
         productCategoryValue = detectCategoryIntelligently(this.product, "");
 
         this.render();
+        this.bindEvents();
         this.fetchDetailsAndVariants();
+    }
+
+    render() {
+        const p = this.product || {};
+        const baseUsd = Number(p.price || p.sellPrice || 0);
+        const baseFcfa = Math.round(baseUsd * CONFIG.exchangeRate);
+        const marginPct = (CONFIG.commissions.affiliation || 5) + (CONFIG.commissions.plateforme || 25);
+        const suggestedPrice = computeTieredPrice(baseFcfa, marginPct, 0);
+
+        this.container.innerHTML = `
+        <style>
+        .dakpub { background:#0f0f13; color:#f9fafb; padding:16px; border-radius:12px; border:1px solid #333; font-family:inherit; }
+        .dakpub * { box-sizing:border-box; }
+        .dakpub-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-bottom:2px solid #D4AF37; padding-bottom:12px; margin-bottom:14px; }
+        .dakpub-title { margin:0; color:#FFD700; font-size:18px; font-weight:700; }
+        .dakpub-badge { background:#1a1a1f; color:#4ade80; border:1px solid #16a34a; padding:6px 10px; border-radius:6px; font-size:10px; font-weight:700; }
+        .dakpub-grid { display:grid; grid-template-columns:1fr; gap:14px; }
+        @media(min-width:850px){ .dakpub-grid { grid-template-columns:300px 1fr; } }
+        .dakpub-panel { background:#16161c; border:1px solid #443a18; border-radius:10px; padding:12px; }
+        .dakpub-img { width:100%; height:240px; object-fit:contain; background:#0b0b0e; border-radius:8px; }
+        .dakpub-field { margin-bottom:10px; }
+        .dakpub-field label { display:block; font-size:11px; color:#D4AF37; margin-bottom:4px; font-weight:600; }
+        .dakpub-field input, .dakpub-field select, .dakpub-field textarea { width:100%; padding:9px 10px; border-radius:6px; background:#0b0b0e; color:#fff; border:1px solid #444; font-size:12px; }
+        .dakpub-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+        .dakpub-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+        .dakpub-btn { padding:10px 14px; border-radius:7px; border:0; font-weight:700; font-size:12px; cursor:pointer; }
+        .dakpub-btn-gold { background:linear-gradient(135deg,#D4AF37,#FFD700); color:#050505; }
+        .dakpub-btn-green { background:linear-gradient(135deg,#15803d,#16a34a); color:#fff; border:1px solid #4ade80; }
+        .dakpub-btn-dark { background:#23232c; color:#e5e7eb; border:1px solid #555; }
+        .dakpub-progress { margin-top:12px; background:#0b0b0e; border:1px solid #333; border-radius:8px; padding:10px; font-size:11px; color:#d1d5db; }
+        .dakpub-bar { height:8px; background:#1f2937; border-radius:999px; overflow:hidden; margin-top:6px; }
+        .dakpub-bar > div { height:100%; width:0%; background:linear-gradient(90deg,#D4AF37,#22c55e); transition:width .25s; }
+        </style>
+        <section class="dakpub">
+            <div class="dakpub-top">
+                <div>
+                    <h2 class="dakpub-title">DAKPRO ÉLITE — PUBLISHER R2 + FIREBASE</h2>
+                    <div style="font-size:11px;color:#9ca3af;">File d'attente : <strong id="dakpub-queue-count">${this.queue.length}</strong> produit(s) • Index léger RTDB + Gros médias/JSON R2</div>
+                </div>
+                <span class="dakpub-badge" id="dakpub-status">● PRÊT</span>
+            </div>
+
+            <div class="dakpub-grid">
+                <div class="dakpub-panel">
+                    <img id="dakpub-preview-img" class="dakpub-img" src="${escapeAttr(cleanImageUrl(p.image))}" alt="${escapeAttr(p.name || "Produit")}">
+                    <div style="margin-top:8px;font-size:11px;color:#9ca3af;" id="dakpub-meta-info">
+                        PID CJ : ${escapeHtml(p.pid || "—")} • Stock : ${Number(p.stock || 0)}
+                    </div>
+                    <div class="dakpub-actions">
+                        <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-back-catalog">← Catalogue</button>
+                        <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-prev-prod">◀ Préc.</button>
+                        <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-next-prod">Suiv. ▶</button>
+                    </div>
+                </div>
+
+                <div class="dakpub-panel">
+                    <div class="dakpub-field">
+                        <label>Titre du produit</label>
+                        <input id="dakpub-nom" type="text" value="${escapeAttr(p.name || "")}">
+                    </div>
+                    <div class="dakpub-row">
+                        <div class="dakpub-field">
+                            <label>Catégorie DAKPRO</label>
+                            <select id="dakpub-cat">
+                                ${DEFAULT_CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${c === productCategoryValue ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="dakpub-field">
+                            <label>Prix de vente (FCFA)</label>
+                            <input id="dakpub-prix" type="number" value="${suggestedPrice}">
+                        </div>
+                        <div class="dakpub-field">
+                            <label>Promo (FCFA, optionnel)</label>
+                            <input id="dakpub-promo" type="number" placeholder="0">
+                        </div>
+                    </div>
+                    <div class="dakpub-row">
+                        <div class="dakpub-field">
+                            <label>Affiliation (%)</label>
+                            <input id="dakpub-aff" type="number" value="${CONFIG.commissions.affiliation}">
+                        </div>
+                        <div class="dakpub-field">
+                            <label>Plateforme (%)</label>
+                            <input id="dakpub-plat" type="number" value="${CONFIG.commissions.plateforme}">
+                        </div>
+                        <div class="dakpub-field">
+                            <label>Options</label>
+                            <div style="display:flex;gap:10px;padding-top:6px;font-size:12px;">
+                                <label style="margin:0;color:#fff;"><input type="checkbox" id="dakpub-flash"> Flash</label>
+                                <label style="margin:0;color:#fff;"><input type="checkbox" id="dakpub-reco" checked> Recommandé</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dakpub-field">
+                        <label>Description complète (stockée dans R2 contenu.txt + meta.json)</label>
+                        <textarea id="dakpub-desc" rows="4">${escapeHtml(parseDescription(p.description || ""))}</textarea>
+                    </div>
+                    <div class="dakpub-actions">
+                        <button type="button" class="dakpub-btn dakpub-btn-gold" id="dakpub-publish-one">⬆ PUBLIER CE PRODUIT (R2 + RTDB)</button>
+                        <button type="button" class="dakpub-btn dakpub-btn-green" id="dakpub-publish-bulk">🚀 PUBLIER TOUT LE LOT (${this.queue.length})</button>
+                    </div>
+                    <div class="dakpub-progress" id="dakpub-progress">
+                        En attente de publication.
+                        <div class="dakpub-bar"><div id="dakpub-bar-fill"></div></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        `;
+    }
+
+    bindEvents() {
+        const $ = s => this.container.querySelector(s);
+        $("#dakpub-back-catalog")?.addEventListener("click", () => returnToCatalog());
+        $("#dakpub-prev-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex - 1));
+        $("#dakpub-next-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex + 1));
+        $("#dakpub-cat")?.addEventListener("change", (e) => {
+            manualCategoryOverride = e.target.value;
+            productCategoryValue = e.target.value;
+        });
+        $("#dakpub-publish-one")?.addEventListener("click", () => this.publishCurrentProduct());
+        $("#dakpub-publish-bulk")?.addEventListener("click", () => this.publishQueueInBulk());
+    }
+
+    selectQueueIndex(idx) {
+        if (!this.queue.length) return;
+        this.activeIndex = (idx + this.queue.length) % this.queue.length;
+        this.product = this.queue[this.activeIndex] || {};
+        this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
+        manualCategoryOverride = null;
+        productCategoryValue = detectCategoryIntelligently(this.product, "");
+        this.render();
+        this.bindEvents();
+        this.fetchDetailsAndVariants();
+    }
+
+    setProgress(text, pct = 0) {
+        const box = this.container?.querySelector("#dakpub-progress");
+        const fill = this.container?.querySelector("#dakpub-bar-fill");
+        if (box) box.firstChild.textContent = text + " ";
+        if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+
+    setStatus(msg) {
+        const el = this.container?.querySelector("#dakpub-status");
+        if (el) el.textContent = msg;
+    }
+
+    async fetchDetailsAndVariants() {
+        const p = this.product;
+        if (!p?.pid) return;
+        const affPct = Number(this.container?.querySelector("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation);
+        const platPct = Number(this.container?.querySelector("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme);
+
+        const vars = Array.isArray(p.variants) && p.variants.length
+            ? p.variants
+            : await this.fetchVariantsForItem(p, affPct, platPct);
+        this.variants = vars;
+        variantsArray = vars;
+
+        const baseUsd = Number(p.price || p.sellPrice || 0);
+        const baseFcfa = Math.round(baseUsd * CONFIG.exchangeRate);
+        wholesaleTiersArray = extractCJWholesaleTiers(p.rawDetail || {}, {}, p, baseFcfa, affPct + platPct);
+
+        const metaEl = this.container?.querySelector("#dakpub-meta-info");
+        if (metaEl) {
+            metaEl.textContent = `PID CJ : ${p.pid} • Stock : ${Number(p.stock || 0)} • Variantes : ${this.variants.length}`;
+        }
     }
 
     async fetchVariantsForItem(item, affPct, platPct) {
         if (!item || !item.pid) return [];
         const cacheKey = `${item.pid}_${affPct}_${platPct}`;
-        if (variantFetchCache.has(cacheKey)) {
-            return variantFetchCache.get(cacheKey);
-        }
+        if (variantFetchCache.has(cacheKey)) return variantFetchCache.get(cacheKey);
         try {
             const res = await fetchWithTimeout(`${CONFIG.API}?action=variants&pid=${item.pid}`, {}, CONFIG.R2.fetchTimeoutMs);
             const json = await res.json();
@@ -673,7 +835,7 @@ export class DakproCJPublisher {
             });
             variantFetchCache.set(cacheKey, mapped);
             return mapped;
-        } catch (e) {
+        } catch (_) {
             return [];
         }
     }
@@ -692,8 +854,6 @@ export class DakproCJPublisher {
             platPct,
             isFlash,
             isRecommande,
-            r2Key = "",
-            imageUrl = "",
             metaKey = "",
             metaUrl = "",
             texteR2Key = "",
@@ -702,7 +862,7 @@ export class DakproCJPublisher {
 
         const margeAppliquee = affPct + platPct;
         const prodId = forcedProdId || push(ref(this.db, CONFIG.FIREBASE_PATH)).key;
-        const finalImage = cleanImageUrl(imageUrl || image);
+        const finalImage = cleanImageUrl(image);
 
         const payload = {
             id: prodId,
@@ -724,10 +884,7 @@ export class DakproCJPublisher {
             createdAt: serverTimestamp()
         };
 
-        if (promoValue && promoValue > 0) {
-            payload.promo = promoValue;
-        }
-
+        if (promoValue && promoValue > 0) payload.promo = promoValue;
         return { prodId, payload };
     }
 
@@ -802,6 +959,7 @@ export class DakproCJPublisher {
         let finalMetaKey = "";
         const gallery = Array.from(new Set([
             finalImageUrl,
+            ...(Array.isArray(item.images) ? item.images.map(cleanImageUrl) : []),
             ...(Array.isArray(item.gallery) ? item.gallery.map(cleanImageUrl) : []),
             ...preparedVariants.map(v => v.image)
         ])).filter(Boolean);
@@ -823,6 +981,7 @@ export class DakproCJPublisher {
         const metaBundle = {
             id: prodId,
             cjPid: String(item.pid || ""),
+            sku: String(item.sku || ""),
             nom,
             nom_en: item.productNameEn || item.name_en || nom,
             categorie,
@@ -846,25 +1005,25 @@ export class DakproCJPublisher {
             }
         };
 
-        const metaPromise = txtPromise.then(() => {
-            metaBundle.contenuUrl = finalTexteUrl;
-            return uploadFileToR2({
+        await txtPromise;
+        metaBundle.contenuUrl = finalTexteUrl;
+
+        try {
+            const up = await uploadFileToR2({
                 fileOrBlob: new Blob([JSON.stringify(metaBundle)], { type: "application/json;charset=utf-8" }),
                 key: metaKey,
                 contentType: "application/json; charset=utf-8"
-            }).then(up => {
-                finalMetaUrl = up.url;
-                finalMetaKey = up.key;
-                stats.metaUploaded = true;
-            }).catch(err => console.warn("Upload meta.json R2 ignoré :", err?.message || err));
-        });
-
-        await Promise.all([txtPromise, metaPromise]);
+            });
+            finalMetaUrl = up.url;
+            finalMetaKey = up.key;
+            stats.metaUploaded = true;
+        } catch (err) {
+            console.warn("Upload meta.json R2 ignoré :", err?.message || err);
+        }
 
         const { payload } = this.buildPayloadForItem(item, {
             prodId,
             nom,
-            prixBase,
             prix,
             promoValue,
             variantes: preparedVariants,
@@ -875,9 +1034,6 @@ export class DakproCJPublisher {
             platPct,
             isFlash,
             isRecommande,
-            vendeurUid,
-            r2Key: finalImageKey,
-            imageUrl: finalImageUrl,
             metaKey: finalMetaKey || metaKey,
             metaUrl: finalMetaUrl,
             texteR2Key: finalTexteKey,
@@ -887,4 +1043,118 @@ export class DakproCJPublisher {
         await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
         return { prodId, payload, metaUrl: finalMetaUrl, stats };
     }
+
+    async publishCurrentProduct() {
+        const $ = s => this.container.querySelector(s);
+        const item = this.product || {};
+        const nom = ($("#dakpub-nom")?.value || item.name || "Produit CJ").trim();
+        const categorie = manualCategoryOverride || $("#dakpub-cat")?.value || detectCategoryIntelligently(item);
+        const prix = Math.max(1, Number($("#dakpub-prix")?.value || 0));
+        const promoVal = Number($("#dakpub-promo")?.value || 0);
+        const promoValue = promoVal > 0 ? promoVal : null;
+        const affPct = Math.max(0, Number($("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation));
+        const platPct = Math.max(0, Number($("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme));
+        const isFlash = Boolean($("#dakpub-flash")?.checked);
+        const isRecommande = Boolean($("#dakpub-reco")?.checked);
+        const description = $("#dakpub-desc")?.value || "";
+        const prixBase = Math.round(Number(item.price || item.sellPrice || 0) * CONFIG.exchangeRate);
+        const user = this.auth?.currentUser;
+
+        this.setStatus("● PUBLICATION R2...");
+        this.setProgress("Envoi des médias & métadonnées vers Cloudflare R2...", 35);
+
+        const res = await this.publishSingleEntry(item, {
+            nom,
+            vendeurNom: user?.displayName || "DAKPRO ÉLITE",
+            vendeurUid: user?.uid || "anonymous",
+            prixBase,
+            prix,
+            promoValue,
+            description,
+            variantes: this.variants.length ? this.variants : variantsArray,
+            tiers: wholesaleTiersArray,
+            image: item.image,
+            categorie,
+            affPct,
+            platPct,
+            isFlash,
+            isRecommande
+        });
+
+        this.setProgress(`Publié (${res.prodId}) — R2 meta: ${res.stats.metaUploaded ? "OK" : "local"}`, 100);
+        this.setStatus("● PUBLIÉ");
+        return res;
+    }
+
+    async publishQueueInBulk() {
+        if (this.bulkPublishing) return;
+        this.bulkPublishing = true;
+        this.setStatus("● LOT EN COURS...");
+
+        const total = this.queue.length;
+        let done = 0;
+
+        try {
+            await mapWithConcurrency(
+                this.queue,
+                CONFIG.R2.bulkConcurrency,
+                async (item) => {
+                    const affPct = CONFIG.commissions.affiliation;
+                    const platPct = CONFIG.commissions.plateforme;
+                    const baseUsd = Number(item.price || item.sellPrice || 0);
+                    const prixBase = Math.round(baseUsd * CONFIG.exchangeRate);
+                    const prix = Math.max(100, computeTieredPrice(prixBase, affPct + platPct, 0));
+                    const categorie = detectCategoryIntelligently(item, productCategoryValue);
+                    const vars = Array.isArray(item.variants) && item.variants.length
+                        ? item.variants
+                        : await this.fetchVariantsForItem(item, affPct, platPct);
+                    const user = this.auth?.currentUser;
+
+                    await this.publishSingleEntry(item, {
+                        nom: item.name || "Produit CJ",
+                        vendeurNom: user?.displayName || "DAKPRO ÉLITE",
+                        vendeurUid: user?.uid || "anonymous",
+                        prixBase,
+                        prix,
+                        promoValue: null,
+                        description: parseDescription(item.description || ""),
+                        variantes: vars,
+                        tiers: extractCJWholesaleTiers(item.rawDetail || {}, {}, item, prixBase, affPct + platPct),
+                        image: item.image,
+                        categorie,
+                        affPct,
+                        platPct,
+                        isFlash: false,
+                        isRecommande: true
+                    });
+
+                    done++;
+                    this.setProgress(`Publication en masse : ${done}/${total} produit(s) envoyés (R2 + RTDB)`, (done / total) * 100);
+                },
+                CONFIG.R2.bulkPauseMs
+            );
+            this.setStatus(`● LOT TERMINÉ (${done}/${total})`);
+        } catch (err) {
+            console.error("Erreur publication en masse:", err);
+            this.setStatus("● ERREUR LOT");
+            this.setProgress(`Erreur après ${done}/${total} : ${err?.message || err}`, (done / total) * 100);
+        } finally {
+            this.bulkPublishing = false;
+        }
+    }
 }
+
+export function initPublisher(product, containerId = "module-container") {
+    const payload = product ?? window.dpeActivePublisherPayload?.products ?? window.dpeActivePublisherPayload?.product ?? null;
+    window.dakproPublisherInstance = new DakproCJPublisher(payload, containerId);
+    return window.dakproPublisherInstance;
+}
+
+window.initDakproPublisher = initPublisher;
+
+document.addEventListener("dakpro:publisherBridge", (e) => {
+    const detail = e?.detail;
+    if (!detail) return;
+    const target = detail.mode === "bulk" ? detail.queue : (detail.product || detail.queue);
+    initPublisher(target, detail.containerId || "module-container");
+});
