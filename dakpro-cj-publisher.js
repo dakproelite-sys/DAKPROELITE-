@@ -3,6 +3,7 @@
 // MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
 // DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES,
 // PALIERS GROS / DÉTAIL + CALCULATRICE & EN MASSE
+// MULTILINGUE (7 LANGUES) + MULTI-DEVISES STABLES
 // STOCKAGE MÉDIAS & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
 // BASE ALLÉGÉE : FIREBASE REALTIME DATABASE
 // ============================================================
@@ -16,6 +17,45 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { init as returnToCatalog } from "./dakpro-global-importer.js";
+
+export const SUPPORTED_LANGUAGES = [
+  { code: "fr", label: "Français", flag: "🇫🇷", apiCode: "fr" },
+  { code: "en", label: "English",  flag: "🇬🇧", apiCode: "en" },
+  { code: "es", label: "Español",  flag: "🇪🇸", apiCode: "es" },
+  { code: "zh", label: "中文",     flag: "🇨🇳", apiCode: "zh-CN" },
+  { code: "bn", label: "বাংলা",    flag: "🇧🇩", apiCode: "bn" },
+  { code: "yo", label: "Yorùbá",   flag: "🇳🇬", apiCode: "yo" },
+  { code: "fon", label: "Fòngbè",  flag: "🇧🇯", apiCode: "fr" }
+];
+
+export const SUPPORTED_CURRENCIES = [
+  { code: "XOF", symbol: "FCFA", rateFromUSD: 655,   decimals: 0 },
+  { code: "USD", symbol: "$",    rateFromUSD: 1,     decimals: 2 },
+  { code: "EUR", symbol: "€",    rateFromUSD: 0.92,  decimals: 2 },
+  { code: "GBP", symbol: "£",    rateFromUSD: 0.79,  decimals: 2 },
+  { code: "NGN", symbol: "₦",    rateFromUSD: 1580,  decimals: 0 },
+  { code: "CNY", symbol: "¥",    rateFromUSD: 7.25,  decimals: 2 },
+  { code: "CAD", symbol: "CA$",  rateFromUSD: 1.38,  decimals: 2 }
+];
+
+export function convertCurrencyStable(amountXOF, targetCurrency = "XOF", usdRateXOF = 655) {
+  const safeXOF = Number.isFinite(Number(amountXOF)) ? Number(amountXOF) : 0;
+  const safeBaseRate = Number(usdRateXOF) > 0 ? Number(usdRateXOF) : 655;
+  const curr = SUPPORTED_CURRENCIES.find(c => c.code === targetCurrency) || SUPPORTED_CURRENCIES[0];
+
+  if (curr.code === "XOF") return Math.round(safeXOF);
+  const amountUSD = safeXOF / safeBaseRate;
+  const converted = amountUSD * curr.rateFromUSD;
+  const factor = Math.pow(10, curr.decimals);
+  return Math.round(converted * factor) / factor;
+}
+
+export function formatCurrencyPrice(amountXOF, currencyCode = "XOF", usdRateXOF = 655) {
+  const curr = SUPPORTED_CURRENCIES.find(c => c.code === currencyCode) || SUPPORTED_CURRENCIES[0];
+  const val = convertCurrencyStable(amountXOF, curr.code, usdRateXOF);
+  if (curr.code === "XOF") return `${val.toLocaleString("fr-FR")} FCFA`;
+  return `${curr.symbol}${val.toLocaleString("en-US", { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals })}`;
+}
 
 export const DEFAULT_CATEGORIES = [
   "Habits Femme","Robes & Jupes","Hauts & Blouses","Jeans & Pantalons Femme",
@@ -276,9 +316,7 @@ export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
       }
     }
 
-    if (bestCat && bestScore > 0) {
-      return bestCat;
-    }
+    if (bestCat && bestScore > 0) return bestCat;
   }
 
   if (fallbackCategory && String(fallbackCategory).trim() && String(fallbackCategory).trim() !== "Général") {
@@ -286,8 +324,7 @@ export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
     const fbExact = DEFAULT_CATEGORIES.find(
       (c) => normalizeText(c) === normalizeText(cleanFb)
     );
-    if (fbExact) return fbExact;
-    return cleanFb;
+    return fbExact || cleanFb;
   }
 
   return "Équipements Commerce & Emballage";
@@ -296,6 +333,7 @@ export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
     FIREBASE_PATH: "publications",
+    REDIRECT_DELAY_MS: 1400,
     R2: {
         provider: "cloudflare_r2",
         bucket: "dakproelite-stockage",
@@ -333,6 +371,7 @@ let wholesaleTiersArray = [];
 let productCategoryValue = "Équipements Commerce & Emballage";
 let manualCategoryOverride = null;
 const variantFetchCache = new Map();
+const translationCache = new Map();
 
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -358,6 +397,51 @@ function parseDescription(rawDesc) {
     tempDiv.innerHTML = rawDesc;
     const text = tempDiv.textContent || tempDiv.innerText || "";
     return text.trim() ? text.trim() : rawDesc;
+}
+
+async function translateTextForLang(text = "", targetLang = "fr") {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    if (targetLang === "en") return clean;
+
+    const langObj = SUPPORTED_LANGUAGES.find(l => l.code === targetLang) || SUPPORTED_LANGUAGES[0];
+    const targetApi = langObj.apiCode;
+    const sample = clean.slice(0, 900);
+    const cacheKey = `${targetLang}:${sample}`;
+    if (translationCache.has(cacheKey)) return translationCache.get(cacheKey);
+
+    try {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(sample)}&langpair=en|${encodeURIComponent(targetApi)}`;
+        const res = await fetchWithTimeout(url, {}, 8000);
+        const data = await res.json();
+        const translated = data?.responseData?.translatedText;
+        if (translated && !translated.toUpperCase().includes("MYMEMORY WARNING")) {
+            const finalText = clean.length > 900 ? `${translated}\n\n${clean.slice(900)}` : translated;
+            translationCache.set(cacheKey, finalText);
+            return finalText;
+        }
+    } catch (_) {
+        // Repli silencieux
+    }
+    return clean;
+}
+
+async function buildTranslationsBundle(title = "", description = "", category = "") {
+    const bundle = {};
+    for (const lang of SUPPORTED_LANGUAGES) {
+        const [tTitle, tDesc, tCat] = await Promise.all([
+            translateTextForLang(title, lang.code),
+            translateTextForLang(description, lang.code),
+            translateTextForLang(category, lang.code)
+        ]);
+        bundle[lang.code] = {
+            label: lang.label,
+            title: tTitle || title,
+            description: tDesc || description,
+            category: tCat || category
+        };
+    }
+    return bundle;
 }
 
 function sanitizeFileName(str = "variante") {
@@ -414,6 +498,13 @@ function normalizeTiers(rawTiers, basePriceFCFA, marginPct) {
         .sort((a, b) => a.minQty - b.minQty);
 }
 
+function getTierUnitPriceForQty(tiers, qty, fallbackUnitPrice) {
+    const q = Math.max(1, Number(qty || 1));
+    if (!Array.isArray(tiers) || !tiers.length) return fallbackUnitPrice;
+    const match = tiers.find(t => q >= t.minQty && (t.maxQty === null || q <= t.maxQty));
+    return match ? Number(match.unitPrice || fallbackUnitPrice) : Number(tiers[tiers.length - 1]?.unitPrice || fallbackUnitPrice);
+}
+
 function extractCJWholesaleTiers(dataObj = {}, json = {}, item = {}, basePriceFCFA = 0, marginPct = 30) {
     const candidates = [
         dataObj.priceRanges,
@@ -453,9 +544,7 @@ function extractCJWholesaleTiers(dataObj = {}, json = {}, item = {}, basePriceFC
                 })
                 .filter(Boolean);
 
-            if (parsed.length > 0) {
-                return normalizeTiers(parsed, basePriceFCFA, marginPct);
-            }
+            if (parsed.length > 0) return normalizeTiers(parsed, basePriceFCFA, marginPct);
         }
     }
 
@@ -469,9 +558,7 @@ async function mapWithConcurrency(items, concurrency, mapper, pauseMs = 0) {
         while (cursor < items.length) {
             const idx = cursor++;
             results[idx] = await mapper(items[idx], idx);
-            if (pauseMs > 0 && cursor < items.length) {
-                await sleep(pauseMs);
-            }
+            if (pauseMs > 0 && cursor < items.length) await sleep(pauseMs);
         }
     });
     await Promise.all(workers);
@@ -569,7 +656,8 @@ export async function loadProductBundleFromR2(product = {}) {
             description: product.apercu || product.apercuTexte || "",
             variantes: Array.isArray(product.variantes) ? product.variantes : [],
             gallery: product.img ? [product.img] : [],
-            wholesaleTiers: []
+            wholesaleTiers: [],
+            translations: {}
         };
     }
     try {
@@ -581,7 +669,8 @@ export async function loadProductBundleFromR2(product = {}) {
             description: product.apercu || product.apercuTexte || "",
             variantes: Array.isArray(product.variantes) ? product.variantes : [],
             gallery: product.img ? [product.img] : [],
-            wholesaleTiers: []
+            wholesaleTiers: [],
+            translations: {}
         };
     }
 }
@@ -607,9 +696,10 @@ export class DakproCJPublisher {
 
         this.queue = queue.length > 0 ? queue : [{}];
         this.activeIndex = 0;
-        this.queuePage = 1;
-        this.queuePageSize = 50;
         this.bulkPublishing = false;
+        this.redirectTimer = null;
+        this.selectedLang = "fr";
+        this.selectedCurrency = "XOF";
 
         this.product = this.queue[0] || {};
         this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
@@ -625,6 +715,7 @@ export class DakproCJPublisher {
         this.db = getDatabase();
         this.auth = getAuth();
         this.variants = [];
+        this.translations = {};
 
         const initBase = Math.round(Number(this.product.price || this.product.sellPrice || 0) * CONFIG.exchangeRate);
         const initMargin = (CONFIG.commissions.affiliation || 5) + (CONFIG.commissions.plateforme || 25);
@@ -644,6 +735,7 @@ export class DakproCJPublisher {
         const baseFcfa = Math.round(baseUsd * CONFIG.exchangeRate);
         const marginPct = (CONFIG.commissions.affiliation || 5) + (CONFIG.commissions.plateforme || 25);
         const suggestedPrice = computeTieredPrice(baseFcfa, marginPct, 0);
+        const rawDesc = parseDescription(p.description || "");
 
         this.container.innerHTML = `
         <style>
@@ -653,18 +745,24 @@ export class DakproCJPublisher {
         .dakpub-title { margin:0; color:#FFD700; font-size:18px; font-weight:700; }
         .dakpub-badge { background:#1a1a1f; color:#4ade80; border:1px solid #16a34a; padding:6px 10px; border-radius:6px; font-size:10px; font-weight:700; }
         .dakpub-grid { display:grid; grid-template-columns:1fr; gap:14px; }
-        @media(min-width:850px){ .dakpub-grid { grid-template-columns:300px 1fr; } }
+        @media(min-width:900px){ .dakpub-grid { grid-template-columns:315px 1fr; } }
         .dakpub-panel { background:#16161c; border:1px solid #443a18; border-radius:10px; padding:12px; }
-        .dakpub-img { width:100%; height:240px; object-fit:contain; background:#0b0b0e; border-radius:8px; }
+        .dakpub-img { width:100%; height:220px; object-fit:contain; background:#0b0b0e; border-radius:8px; }
         .dakpub-field { margin-bottom:10px; }
         .dakpub-field label { display:block; font-size:11px; color:#D4AF37; margin-bottom:4px; font-weight:600; }
         .dakpub-field input, .dakpub-field select, .dakpub-field textarea { width:100%; padding:9px 10px; border-radius:6px; background:#0b0b0e; color:#fff; border:1px solid #444; font-size:12px; }
-        .dakpub-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+        .dakpub-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
         .dakpub-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
         .dakpub-btn { padding:10px 14px; border-radius:7px; border:0; font-weight:700; font-size:12px; cursor:pointer; }
         .dakpub-btn-gold { background:linear-gradient(135deg,#D4AF37,#FFD700); color:#050505; }
         .dakpub-btn-green { background:linear-gradient(135deg,#15803d,#16a34a); color:#fff; border:1px solid #4ade80; }
         .dakpub-btn-dark { background:#23232c; color:#e5e7eb; border:1px solid #555; }
+        .dakpub-calc { margin-top:10px; background:#0b0b0e; border:1px solid #80651f; border-radius:8px; padding:10px; font-size:11px; }
+        .dakpub-tiers { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:8px; }
+        .dakpub-tier { background:#16161c; border:1px solid #333; border-radius:6px; padding:8px; font-size:11px; }
+        .dakpub-vars { display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:8px; margin-top:8px; max-height:260px; overflow:auto; }
+        .dakpub-var { background:#0b0b0e; border:1px solid #333; border-radius:8px; padding:6px; font-size:10px; }
+        .dakpub-var img { width:100%; height:80px; object-fit:contain; background:#14141a; border-radius:5px; }
         .dakpub-progress { margin-top:12px; background:#0b0b0e; border:1px solid #333; border-radius:8px; padding:10px; font-size:11px; color:#d1d5db; }
         .dakpub-bar { height:8px; background:#1f2937; border-radius:999px; overflow:hidden; margin-top:6px; }
         .dakpub-bar > div { height:100%; width:0%; background:linear-gradient(90deg,#D4AF37,#22c55e); transition:width .25s; }
@@ -673,9 +771,17 @@ export class DakproCJPublisher {
             <div class="dakpub-top">
                 <div>
                     <h2 class="dakpub-title">DAKPRO ÉLITE — PUBLISHER R2 + FIREBASE</h2>
-                    <div style="font-size:11px;color:#9ca3af;">File d'attente : <strong id="dakpub-queue-count">${this.queue.length}</strong> produit(s) • Index léger RTDB + Gros médias/JSON R2</div>
+                    <div style="font-size:11px;color:#9ca3af;">7 langues + Devises stables • Index léger RTDB • Gros médias/JSON R2</div>
                 </div>
-                <span class="dakpub-badge" id="dakpub-status">● PRÊT</span>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <select id="dakpub-lang" style="background:#16161c;color:#FFD700;border:1px solid #D4AF37;border-radius:6px;padding:6px 8px;font-size:11px;">
+                        ${SUPPORTED_LANGUAGES.map(l => `<option value="${l.code}" ${l.code === this.selectedLang ? "selected" : ""}>${l.flag} ${l.label}</option>`).join("")}
+                    </select>
+                    <select id="dakpub-currency" style="background:#16161c;color:#4ade80;border:1px solid #16a34a;border-radius:6px;padding:6px 8px;font-size:11px;">
+                        ${SUPPORTED_CURRENCIES.map(c => `<option value="${c.code}" ${c.code === this.selectedCurrency ? "selected" : ""}>${c.code} (${c.symbol})</option>`).join("")}
+                    </select>
+                    <span class="dakpub-badge" id="dakpub-status">● PRÊT</span>
+                </div>
             </div>
 
             <div class="dakpub-grid">
@@ -683,6 +789,12 @@ export class DakproCJPublisher {
                     <img id="dakpub-preview-img" class="dakpub-img" src="${escapeAttr(cleanImageUrl(p.image))}" alt="${escapeAttr(p.name || "Produit")}">
                     <div style="margin-top:8px;font-size:11px;color:#9ca3af;" id="dakpub-meta-info">
                         PID CJ : ${escapeHtml(p.pid || "—")} • Stock : ${Number(p.stock || 0)}
+                    </div>
+                    <div class="dakpub-calc" id="dakpub-cart-sim">
+                        <div style="color:#FFD700;font-weight:700;margin-bottom:4px;">🧮 Simulateur Panier Gros / Détail</div>
+                        <label style="font-size:10px;color:#aaa;">Quantité ajoutée au panier :</label>
+                        <input id="dakpub-cart-qty" type="number" min="1" value="1" style="margin-top:4px;padding:6px;">
+                        <div id="dakpub-cart-result" style="margin-top:6px;color:#4ade80;font-weight:700;"></div>
                     </div>
                     <div class="dakpub-actions">
                         <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-back-catalog">← Catalogue</button>
@@ -704,11 +816,15 @@ export class DakproCJPublisher {
                             </select>
                         </div>
                         <div class="dakpub-field">
-                            <label>Prix de vente (FCFA)</label>
+                            <label>Prix CJ (USD)</label>
+                            <input id="dakpub-cj-usd" type="number" step="0.01" value="${baseUsd}">
+                        </div>
+                        <div class="dakpub-field">
+                            <label>Prix de vente calculé (FCFA)</label>
                             <input id="dakpub-prix" type="number" value="${suggestedPrice}">
                         </div>
                         <div class="dakpub-field">
-                            <label>Promo (FCFA, optionnel)</label>
+                            <label>Promo (FCFA)</label>
                             <input id="dakpub-promo" type="number" placeholder="0">
                         </div>
                     </div>
@@ -722,6 +838,10 @@ export class DakproCJPublisher {
                             <input id="dakpub-plat" type="number" value="${CONFIG.commissions.plateforme}">
                         </div>
                         <div class="dakpub-field">
+                            <label>Stock total</label>
+                            <input id="dakpub-stock" type="number" value="${Number(p.stock || 50)}">
+                        </div>
+                        <div class="dakpub-field">
                             <label>Options</label>
                             <div style="display:flex;gap:10px;padding-top:6px;font-size:12px;">
                                 <label style="margin:0;color:#fff;"><input type="checkbox" id="dakpub-flash"> Flash</label>
@@ -729,12 +849,30 @@ export class DakproCJPublisher {
                             </div>
                         </div>
                     </div>
-                    <div class="dakpub-field">
-                        <label>Description complète (stockée dans R2 contenu.txt + meta.json)</label>
-                        <textarea id="dakpub-desc" rows="4">${escapeHtml(parseDescription(p.description || ""))}</textarea>
+
+                    <div class="dakpub-calc">
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                            <strong style="color:#FFD700;">Paliers Gros & Détail (calculés auto)</strong>
+                            <span id="dakpub-margin-summary" style="color:#9ca3af;">Marge : ${marginPct}%</span>
+                        </div>
+                        <div class="dakpub-tiers" id="dakpub-tiers-list"></div>
                     </div>
+
+                    <div class="dakpub-field" style="margin-top:10px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                            <label style="margin:0;">Description (7 langues générées dans R2 translations.json + meta.json)</label>
+                            <button type="button" class="dakpub-btn dakpub-btn-dark" id="dakpub-translate-btn" style="padding:4px 9px;font-size:10px;">🌐 Traduire 7 langues</button>
+                        </div>
+                        <textarea id="dakpub-desc" rows="4">${escapeHtml(rawDesc)}</textarea>
+                    </div>
+
+                    <div class="dakpub-field">
+                        <label>Aperçu des variantes avant publication (<span id="dakpub-var-count">0</span>)</label>
+                        <div class="dakpub-vars" id="dakpub-variants-grid"></div>
+                    </div>
+
                     <div class="dakpub-actions">
-                        <button type="button" class="dakpub-btn dakpub-btn-gold" id="dakpub-publish-one">⬆ PUBLIER CE PRODUIT (R2 + RTDB)</button>
+                        <button type="button" class="dakpub-btn dakpub-btn-gold" id="dakpub-publish-one">⬆ PUBLIER & RETOUR IMPORTATEUR</button>
                         <button type="button" class="dakpub-btn dakpub-btn-green" id="dakpub-publish-bulk">🚀 PUBLIER TOUT LE LOT (${this.queue.length})</button>
                     </div>
                     <div class="dakpub-progress" id="dakpub-progress">
@@ -745,17 +883,124 @@ export class DakproCJPublisher {
             </div>
         </section>
         `;
+        this.recalculatePricingAndCart();
+        this.renderVariantsPreview();
+    }
+
+    recalculatePricingAndCart() {
+        const $ = s => this.container.querySelector(s);
+        const usd = Math.max(0, Number($("#dakpub-cj-usd")?.value || 0));
+        const aff = Math.max(0, Number($("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation));
+        const plat = Math.max(0, Number($("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme));
+        const totalMargin = aff + plat;
+        const baseFcfa = Math.round(usd * CONFIG.exchangeRate);
+        const unitPrice = computeTieredPrice(baseFcfa, totalMargin, 0);
+
+        const prixInput = $("#dakpub-prix");
+        if (prixInput && document.activeElement !== prixInput) {
+            prixInput.value = unitPrice;
+        }
+
+        const marginSummary = $("#dakpub-margin-summary");
+        if (marginSummary) {
+            marginSummary.textContent = `Base ${formatCurrencyPrice(baseFcfa, this.selectedCurrency, CONFIG.exchangeRate)} + ${totalMargin}%`;
+        }
+
+        wholesaleTiersArray = normalizeTiers(CONFIG.defaultWholesaleTiers, baseFcfa, totalMargin);
+        const tiersEl = $("#dakpub-tiers-list");
+        if (tiersEl) {
+            tiersEl.innerHTML = wholesaleTiersArray.map(t => `
+                <div class="dakpub-tier">
+                    <div style="color:#FFD700;font-weight:700;">${escapeHtml(t.label)}</div>
+                    <div>-${t.discountPct}% • <strong>${escapeHtml(formatCurrencyPrice(t.unitPrice, this.selectedCurrency, CONFIG.exchangeRate))}</strong> / u</div>
+                </div>
+            `).join("");
+        }
+
+        const activePrice = Math.max(1, Number($("#dakpub-prix")?.value || unitPrice));
+        const qty = Math.max(1, Number($("#dakpub-cart-qty")?.value || 1));
+        const tierUnit = getTierUnitPriceForQty(wholesaleTiersArray, qty, activePrice);
+        const totalCart = qty * tierUnit;
+        const cartRes = $("#dakpub-cart-result");
+        if (cartRes) {
+            cartRes.textContent = `${qty} u × ${formatCurrencyPrice(tierUnit, this.selectedCurrency, CONFIG.exchangeRate)} = ${formatCurrencyPrice(totalCart, this.selectedCurrency, CONFIG.exchangeRate)}`;
+        }
+    }
+
+    renderVariantsPreview() {
+        const grid = this.container?.querySelector("#dakpub-variants-grid");
+        const countEl = this.container?.querySelector("#dakpub-var-count");
+        const vars = Array.isArray(this.variants) ? this.variants : [];
+        if (countEl) countEl.textContent = String(vars.length);
+        if (!grid) return;
+
+        if (!vars.length) {
+            grid.innerHTML = `<div style="font-size:11px;color:#9ca3af;">Aucune variante détectée (image principale utilisée).</div>`;
+            return;
+        }
+
+        grid.innerHTML = vars.map((v, idx) => `
+            <div class="dakpub-var">
+                <img src="${escapeAttr(cleanImageUrl(v.image))}" alt="${escapeAttr(v.couleur || `Variante ${idx + 1}`)}" loading="lazy">
+                <div style="margin-top:4px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(v.couleur || `Variante ${idx + 1}`)}</div>
+                <div style="color:#FFD700;">${escapeHtml(formatCurrencyPrice(v.prix || 0, this.selectedCurrency, CONFIG.exchangeRate))} • Stock ${Number(v.stock || 0)}</div>
+            </div>
+        `).join("");
     }
 
     bindEvents() {
         const $ = s => this.container.querySelector(s);
-        $("#dakpub-back-catalog")?.addEventListener("click", () => returnToCatalog());
+        $("#dakpub-back-catalog")?.addEventListener("click", () => {
+            clearTimeout(this.redirectTimer);
+            returnToCatalog();
+        });
         $("#dakpub-prev-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex - 1));
         $("#dakpub-next-prod")?.addEventListener("click", () => this.selectQueueIndex(this.activeIndex + 1));
         $("#dakpub-cat")?.addEventListener("change", (e) => {
             manualCategoryOverride = e.target.value;
             productCategoryValue = e.target.value;
         });
+
+        $("#dakpub-lang")?.addEventListener("change", async (e) => {
+            this.selectedLang = e.target.value;
+            const descEl = $("#dakpub-desc");
+            if (descEl && this.translations[this.selectedLang]?.description) {
+                descEl.value = this.translations[this.selectedLang].description;
+            } else if (descEl) {
+                descEl.value = await translateTextForLang(descEl.value, this.selectedLang);
+            }
+        });
+
+        $("#dakpub-currency")?.addEventListener("change", (e) => {
+            this.selectedCurrency = e.target.value;
+            this.recalculatePricingAndCart();
+            this.renderVariantsPreview();
+        });
+
+        ["#dakpub-cj-usd", "#dakpub-aff", "#dakpub-plat", "#dakpub-cart-qty", "#dakpub-prix"].forEach(sel => {
+            $(sel)?.addEventListener("input", () => {
+                this.recalculatePricingAndCart();
+                this.renderVariantsPreview();
+            });
+        });
+
+        $("#dakpub-translate-btn")?.addEventListener("click", async () => {
+            const descEl = $("#dakpub-desc");
+            const nomEl = $("#dakpub-nom");
+            const catEl = $("#dakpub-cat");
+            if (!descEl) return;
+            this.setStatus("● TRADUCTION 7 LANGUES...");
+            this.translations = await buildTranslationsBundle(
+                nomEl?.value || this.product?.name || "",
+                descEl.value,
+                catEl?.value || productCategoryValue
+            );
+            if (this.translations[this.selectedLang]?.description) {
+                descEl.value = this.translations[this.selectedLang].description;
+            }
+            this.setStatus("● 7 LANGUES PRÊTES");
+        });
+
         $("#dakpub-publish-one")?.addEventListener("click", () => this.publishCurrentProduct());
         $("#dakpub-publish-bulk")?.addEventListener("click", () => this.publishQueueInBulk());
     }
@@ -767,6 +1012,7 @@ export class DakproCJPublisher {
         this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
         manualCategoryOverride = null;
         productCategoryValue = detectCategoryIntelligently(this.product, "");
+        this.translations = {};
         this.render();
         this.bindEvents();
         this.fetchDetailsAndVariants();
@@ -786,19 +1032,30 @@ export class DakproCJPublisher {
 
     async fetchDetailsAndVariants() {
         const p = this.product;
-        if (!p?.pid) return;
         const affPct = Number(this.container?.querySelector("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation);
         const platPct = Number(this.container?.querySelector("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme);
 
+        if (p?.description && !Object.keys(this.translations).length) {
+            const parsed = parseDescription(p.description);
+            this.translations = await buildTranslationsBundle(p.name || "", parsed, productCategoryValue);
+            const descEl = this.container?.querySelector("#dakpub-desc");
+            if (descEl && this.translations[this.selectedLang]?.description) {
+                descEl.value = this.translations[this.selectedLang].description;
+            }
+        }
+
+        if (!p?.pid) return;
         const vars = Array.isArray(p.variants) && p.variants.length
             ? p.variants
             : await this.fetchVariantsForItem(p, affPct, platPct);
         this.variants = vars;
         variantsArray = vars;
+        this.renderVariantsPreview();
 
         const baseUsd = Number(p.price || p.sellPrice || 0);
         const baseFcfa = Math.round(baseUsd * CONFIG.exchangeRate);
         wholesaleTiersArray = extractCJWholesaleTiers(p.rawDetail || {}, {}, p, baseFcfa, affPct + platPct);
+        this.recalculatePricingAndCart();
 
         const metaEl = this.container?.querySelector("#dakpub-meta-info");
         if (metaEl) {
@@ -857,23 +1114,31 @@ export class DakproCJPublisher {
             metaKey = "",
             metaUrl = "",
             texteR2Key = "",
-            texteUrl = ""
+            texteUrl = "",
+            translationsKey = "",
+            translationsUrl = ""
         } = options;
 
         const margeAppliquee = affPct + platPct;
         const prodId = forcedProdId || push(ref(this.db, CONFIG.FIREBASE_PATH)).key;
         const finalImage = cleanImageUrl(image);
 
+        // Index Firebase RTDB allégé (les gros textes/traductions/variantes restent dans R2)
         const payload = {
             id: prodId,
             nom: String(nom || "").slice(0, 100),
             cat: String(categorie || "").slice(0, 60),
             prix,
+            deviseBase: "XOF",
+            devises: SUPPORTED_CURRENCIES.map(c => c.code),
+            langues: SUPPORTED_LANGUAGES.map(l => l.code),
             img: finalImage,
             metaKey: metaKey || `${CONFIG.R2.path}${prodId}/meta.json`,
             metaUrl: metaUrl || "",
             txtKey: texteR2Key || "",
             txtUrl: texteUrl || "",
+            i18nKey: translationsKey || "",
+            i18nUrl: translationsUrl || "",
             vCount: Array.isArray(variantes) ? variantes.length : 0,
             tCount: Array.isArray(tiers) ? tiers.length : 0,
             marge: margeAppliquee,
@@ -904,7 +1169,8 @@ export class DakproCJPublisher {
             platPct,
             isFlash,
             isRecommande,
-            vendeurUid
+            vendeurUid,
+            translations: providedTranslations
         } = options;
 
         const newRef = push(ref(this.db, CONFIG.FIREBASE_PATH));
@@ -918,7 +1184,8 @@ export class DakproCJPublisher {
             variantsUploaded: 0,
             variantsTotal: 0,
             metaUploaded: false,
-            txtUploaded: false
+            txtUploaded: false,
+            i18nUploaded: false
         };
 
         const mirroredMain = await mirrorRemoteImageToR2(image, imageR2Key, urlCache);
@@ -954,6 +1221,23 @@ export class DakproCJPublisher {
         let finalTexteUrl = "";
         let finalTexteKey = "";
 
+        const translationsKey = `${pubFolder}/translations.json`;
+        let finalTranslationsUrl = "";
+        let finalTranslationsKey = "";
+
+        const translationsBundle = providedTranslations && Object.keys(providedTranslations).length
+            ? providedTranslations
+            : await buildTranslationsBundle(nom, texteComplet, categorie);
+
+        const pricesByCurrency = {};
+        for (const c of SUPPORTED_CURRENCIES) {
+            pricesByCurrency[c.code] = {
+                unit: convertCurrencyStable(prix, c.code, CONFIG.exchangeRate),
+                promo: promoValue ? convertCurrencyStable(promoValue, c.code, CONFIG.exchangeRate) : null,
+                tiers: preparedTiersPlaceholder(tiers, prixBase, affPct + platPct, c.code)
+            };
+        }
+
         const metaKey = `${pubFolder}/meta.json`;
         let finalMetaUrl = "";
         let finalMetaKey = "";
@@ -978,6 +1262,16 @@ export class DakproCJPublisher {
             }).catch(err => console.warn("Upload contenu.txt R2 ignoré :", err?.message || err))
             : Promise.resolve();
 
+        const i18nPromise = uploadFileToR2({
+            fileOrBlob: new Blob([JSON.stringify(translationsBundle)], { type: "application/json;charset=utf-8" }),
+            key: translationsKey,
+            contentType: "application/json; charset=utf-8"
+        }).then(up => {
+            finalTranslationsUrl = up.url;
+            finalTranslationsKey = up.key;
+            stats.i18nUploaded = true;
+        }).catch(err => console.warn("Upload translations.json R2 ignoré :", err?.message || err));
+
         const metaBundle = {
             id: prodId,
             cjPid: String(item.pid || ""),
@@ -990,14 +1284,20 @@ export class DakproCJPublisher {
             prix,
             prixBase,
             prixPromo: promoValue,
-            devise: "FCFA",
+            devise: "XOF",
+            exchangeRateUSD: CONFIG.exchangeRate,
+            pricesByCurrency,
+            translationsUrl: finalTranslationsUrl,
+            translations: translationsBundle,
             image: finalImageUrl,
             imageKey: finalImageKey,
             gallery,
             description: texteComplet,
+            description_raw: parseDescription(item.description || ""),
             contenuUrl: finalTexteUrl,
             variantes: preparedVariants,
             wholesaleTiers: preparedTiers,
+            stockTotal: Number(options.stockTotal ?? item.stock ?? 50),
             commissions: {
                 seller: Math.max(0, 100 - (affPct + platPct)),
                 affiliate: affPct,
@@ -1005,8 +1305,9 @@ export class DakproCJPublisher {
             }
         };
 
-        await txtPromise;
+        await Promise.all([txtPromise, i18nPromise]);
         metaBundle.contenuUrl = finalTexteUrl;
+        metaBundle.translationsUrl = finalTranslationsUrl;
 
         try {
             const up = await uploadFileToR2({
@@ -1037,7 +1338,9 @@ export class DakproCJPublisher {
             metaKey: finalMetaKey || metaKey,
             metaUrl: finalMetaUrl,
             texteR2Key: finalTexteKey,
-            texteUrl: finalTexteUrl
+            texteUrl: finalTexteUrl,
+            translationsKey: finalTranslationsKey || translationsKey,
+            translationsUrl: finalTranslationsUrl
         });
 
         await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
@@ -1054,14 +1357,16 @@ export class DakproCJPublisher {
         const promoValue = promoVal > 0 ? promoVal : null;
         const affPct = Math.max(0, Number($("#dakpub-aff")?.value ?? CONFIG.commissions.affiliation));
         const platPct = Math.max(0, Number($("#dakpub-plat")?.value ?? CONFIG.commissions.plateforme));
+        const stockTotal = Math.max(0, Number($("#dakpub-stock")?.value ?? item.stock ?? 50));
         const isFlash = Boolean($("#dakpub-flash")?.checked);
         const isRecommande = Boolean($("#dakpub-reco")?.checked);
         const description = $("#dakpub-desc")?.value || "";
-        const prixBase = Math.round(Number(item.price || item.sellPrice || 0) * CONFIG.exchangeRate);
+        const usd = Number($("#dakpub-cj-usd")?.value ?? item.price ?? item.sellPrice ?? 0);
+        const prixBase = Math.round(usd * CONFIG.exchangeRate);
         const user = this.auth?.currentUser;
 
         this.setStatus("● PUBLICATION R2...");
-        this.setProgress("Envoi des médias & métadonnées vers Cloudflare R2...", 35);
+        this.setProgress("Envoi médias, 7 langues, devises & métadonnées vers R2...", 35);
 
         const res = await this.publishSingleEntry(item, {
             nom,
@@ -1070,7 +1375,9 @@ export class DakproCJPublisher {
             prixBase,
             prix,
             promoValue,
+            stockTotal,
             description,
+            translations: this.translations,
             variantes: this.variants.length ? this.variants : variantsArray,
             tiers: wholesaleTiersArray,
             image: item.image,
@@ -1081,8 +1388,14 @@ export class DakproCJPublisher {
             isRecommande
         });
 
-        this.setProgress(`Publié (${res.prodId}) — R2 meta: ${res.stats.metaUploaded ? "OK" : "local"}`, 100);
+        this.setProgress(`Publié (${res.prodId}) — Retour automatique vers l'importateur...`, 100);
         this.setStatus("● PUBLIÉ");
+
+        clearTimeout(this.redirectTimer);
+        this.redirectTimer = setTimeout(() => {
+            returnToCatalog();
+        }, CONFIG.REDIRECT_DELAY_MS);
+
         return res;
     }
 
@@ -1108,6 +1421,8 @@ export class DakproCJPublisher {
                     const vars = Array.isArray(item.variants) && item.variants.length
                         ? item.variants
                         : await this.fetchVariantsForItem(item, affPct, platPct);
+                    const rawDesc = parseDescription(item.description || "");
+                    const translations = await buildTranslationsBundle(item.name || "Produit CJ", rawDesc, categorie);
                     const user = this.auth?.currentUser;
 
                     await this.publishSingleEntry(item, {
@@ -1117,7 +1432,9 @@ export class DakproCJPublisher {
                         prixBase,
                         prix,
                         promoValue: null,
-                        description: parseDescription(item.description || ""),
+                        stockTotal: Number(item.stock || 50),
+                        description: translations.fr?.description || rawDesc,
+                        translations,
                         variantes: vars,
                         tiers: extractCJWholesaleTiers(item.rawDetail || {}, {}, item, prixBase, affPct + platPct),
                         image: item.image,
@@ -1142,6 +1459,18 @@ export class DakproCJPublisher {
             this.bulkPublishing = false;
         }
     }
+}
+
+function preparedTiersPlaceholder(tiers, prixBase, marginPct, currencyCode) {
+    return normalizeTiers(tiers, prixBase, marginPct).map(t => ({
+        id: t.id,
+        minQty: t.minQty,
+        maxQty: t.maxQty,
+        discountPct: t.discountPct,
+        unitPriceXOF: t.unitPrice,
+        unitPrice: convertCurrencyStable(t.unitPrice, currencyCode, CONFIG.exchangeRate),
+        label: t.label
+    }));
 }
 
 export function initPublisher(product, containerId = "module-container") {
