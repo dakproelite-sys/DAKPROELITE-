@@ -1,18 +1,18 @@
 // ============================================================
 // DAKPRO ÉLITE
 // GLOBAL IMPORTER — CATALOGUE, CATÉGORIES EXACTES, VARIANTES,
-// SÉLECTION UNITAIRE / EN MASSE & ENVOI VERS PUBLISHER
+// SÉLECTION UNITAIRE / EN MASSE & ENVOI RÉEL VERS PUBLISHER
 // FICHIER : dakpro-global-importer.js
 // ============================================================
 
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
+    PUBLISHER_MODULE: "./dakpro-cj-publisher.js",
     pageSize: 50,
     maxPageSize: 100,
     timeout: 30000
 };
 
-// Arbre structuré par domaine (fallback & filtre rapide aligné sur CJ Dropshipping)
 const CJ_DOMAIN_TREE = {
     "Chaussures": [
         "Chaussures Femme", "Talons & Escarpins", "Sandales Femme", "Baskets Femme", "Bottes Femme",
@@ -49,7 +49,7 @@ const CJ_DOMAIN_TREE = {
         "Perruques & Mèches Naturelles", "Maquillage", "Rouge à Lèvres",
         "Soins Visage", "Soins Corps", "Onglerie & Faux Ongles",
         "Parfums & Déodorants", "Tondeuses & Rasoirs", "Sèche-Cheveux & Lisseurs",
-        "Appareils Massage & Bien-être"
+        "Appareils Massage & Bien-être", "Compléments & Soins Bien-être"
     ],
     "Téléphonie & High-Tech": [
         "Smartphones", "Coques & Protections", "Chargeurs Rapides & Câbles",
@@ -62,7 +62,7 @@ const CJ_DOMAIN_TREE = {
         "Motos Électriques", "Scooters & Trottinettes", "Casques & Équipements Moto",
         "Autoradio Android & GPS", "Caméras de Recul & Dashcam", "Compresseurs & Pneus",
         "Nettoyage & Entretien Auto", "Accessoires Intérieur/Extérieur Auto",
-        "Pièces Détachées Auto & Moto"
+        "Pièces Détachées Auto & Moto", "Batteries & Chargeurs Moto", "Échappement & Freins"
     ],
     "Maison, Cuisine & Solaire": [
         "Ustensiles de Cuisine & Marmites", "Petit Électroménager", "Cafetières & Bouilloires",
@@ -73,30 +73,86 @@ const CJ_DOMAIN_TREE = {
     ],
     "Sports, Jouets & Animaux": [
         "Football & Sports Collectifs", "Fitness, Musculation & Yoga", "Vélos & Cyclisme",
-        "Camping & Randonnée", "Pêche & Chasse", "Drones & Voitures RC",
-        "Jouets Éducatifs & Peluches", "Accessoires Chiens & Chats",
-        "Fournitures Scolaires & Bureau", "Équipements Commerce & Emballage"
+        "Camping & Randonnée", "Pêche & Chasse", "Instruments de Musique",
+        "Drones & Voitures RC", "Jouets Éducatifs & Peluches", "Jeux de Société & Loisirs",
+        "Accessoires Chiens & Chats", "Toilettage & Gamelles Animaux",
+        "Fournitures Scolaires & Bureau", "Équipements Commerce & Emballage",
+        "Impression à la Demande (POD) & Cadeaux"
+    ],
+    "Alimentation, Jardin & Industrie": [
+        "Produits Alimentaires & Boissons", "Jardinage, Arrosage & Agriculture",
+        "Équipements Industriels & Atelier", "Sécurité & EPI"
     ]
 };
 
-async function openPublisherModule(payload, containerId = "module-container") {
+function normalizeProductForPublisher(prod, fallbackCategory = "") {
+    const vars = Array.isArray(prod.variants)
+        ? prod.variants
+        : (Array.isArray(prod.variantes) ? prod.variantes : []);
+    return {
+        ...prod,
+        pid: String(prod.pid || prod.id || ""),
+        name: prod.name || prod.productName || prod.productNameEn || "",
+        image: prod.image || prod.bigImage || prod.productImage || "",
+        price: Number(prod.price || prod.sellPrice || prod.nowPrice || 0),
+        categoryName: prod.categoryName || fallbackCategory || "",
+        variants: vars,
+        variantes: vars
+    };
+}
+
+function getFlatCategoriesList() {
+    const items = [];
+    for (const [domain, cats] of Object.entries(CJ_DOMAIN_TREE)) {
+        for (const cat of cats) {
+            items.push({ domain, name: cat });
+        }
+    }
+    return items;
+}
+
+async function sendToPublisher(payload, containerId = "module-container") {
+    const list = Array.isArray(payload) ? payload : [payload];
+    const normalizedList = list.map(p => normalizeProductForPublisher(p));
+    const primary = normalizedList[0] || {};
+
+    // Synchronisation complète des canaux attendus par l'app et le Publisher
+    window.dpeBulkQueue = normalizedList;
+    window.dpePublisherQueue = normalizedList;
+    window.dpeSelectedProduct = primary;
+    window.dakproSelectedProduct = primary;
+
     try {
-        const mod = await import("./dakpro-cj-publisher.js");
+        localStorage.setItem("dakpro_cj_bulk_queue", JSON.stringify(normalizedList));
+        localStorage.setItem("dakpro_cj_selected_product", JSON.stringify(primary));
+    } catch (_) { /* ignore quota */ }
+
+    document.dispatchEvent(new CustomEvent("dakpro:openPublisher", {
+        detail: {
+            product: primary,
+            products: normalizedList,
+            containerId
+        }
+    }));
+
+    try {
+        const mod = await import(`${CONFIG.PUBLISHER_MODULE}?v=${Date.now()}`);
+
         if (typeof mod.initPublisher === "function") {
-            return mod.initPublisher(payload, containerId);
+            return mod.initPublisher(normalizedList.length > 1 ? normalizedList : primary, containerId);
         }
         if (typeof mod.DakproCJPublisher === "function") {
-            const instance = new mod.DakproCJPublisher(payload, containerId);
-            window.dakproPublisherInstance = instance;
-            return instance;
+            const inst = new mod.DakproCJPublisher(normalizedList.length > 1 ? normalizedList : primary, containerId);
+            window.dakproPublisherInstance = inst;
+            return inst;
         }
         if (typeof mod.init === "function") {
-            return mod.init(payload, containerId);
+            return mod.init(normalizedList.length > 1 ? normalizedList : primary, containerId);
         }
-        throw new Error("Aucun point d'entrée trouvé dans dakpro-cj-publisher.js");
+        throw new Error("Exports manquants dans dakpro-cj-publisher.js");
     } catch (err) {
-        console.error("Erreur ouverture Publisher :", err);
-        alert("Impossible d'ouvrir le Publisher : " + (err?.message || err));
+        console.error("Erreur envoi vers Publisher :", err);
+        alert("Erreur lors de l'ouverture de dakpro-cj-publisher.js : " + (err?.message || err));
     }
 }
 
@@ -123,6 +179,8 @@ class DakproCJCatalog {
         this.categoryId = "";
         this.categoryLabel = "";
         this.categories = [];
+        this.flatCategories = getFlatCategoriesList();
+        this.catNavIndex = 0;
         this.products = new Map();
         this.selectedPids = new Set();
         this.variantsCache = new Map();
@@ -130,6 +188,7 @@ class DakproCJCatalog {
 
         this.render();
         this.populateDomainSelect();
+        this.updateCategoryNavigator();
         this.events();
         this.loadCategories();
     }
@@ -177,8 +236,12 @@ class DakproCJCatalog {
         .dakcj-bulk-btn { width:100%; padding:13px 16px; background:linear-gradient(135deg,#15803d,#16a34a); color:#ffffff; border:1px solid #4ade80; border-radius:8px; font-size:12px; letter-spacing:.3px; box-shadow:0 4px 14px rgba(22,163,74,0.25); transition:.2s; }
         .dakcj-bulk-btn.alt { background:linear-gradient(135deg,#0f4c81,#0759bd); border-color:#60a5fa; }
         .dakcj-bulk-btn:hover:not(:disabled) { filter:brightness(1.08); }
-        .dakcj-pages { display:flex; justify-content:center; align-items:center; gap:12px; margin:20px 0; }
+        .dakcj-pages { display:flex; justify-content:center; align-items:center; gap:12px; margin:20px 0 10px; }
         .dakcj-pages button { background:#16161c; color:#FFD700; border:1px solid #D4AF37; padding:8px 12px; border-radius:6px; font-size:11px; }
+        .dakcj-cat-nav { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; background:#16161c; border:1px solid #80651f; border-radius:8px; margin-top:10px; }
+        .dakcj-cat-nav-label { color:#FFD700; font-size:11px; font-weight:700; }
+        .dakcj-cat-nav-btns { display:flex; align-items:center; gap:6px; }
+        .dakcj-cat-nav-btns button { background:#0b0b0e; color:#FFD700; border:1px solid #D4AF37; padding:7px 12px; border-radius:6px; font-size:12px; }
         .dakcj-message { grid-column:1/-1; text-align:center; padding:25px; color:#ffb3b3; border:1px dashed #ff4d4d; border-radius:8px; background:#2a0808; font-size:12px; }
         @media(min-width:700px) { .dakcj-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
         @media(min-width:1100px) { .dakcj-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
@@ -233,8 +296,82 @@ class DakproCJCatalog {
                 <span id="dakcj-page" style="font-size:11px;">Page 1 / 1</span>
                 <button id="dakcj-next" disabled>Suivant →</button>
             </div>
+
+            <div class="dakcj-cat-nav" id="dakcj-cat-nav">
+                <div class="dakcj-cat-nav-label" id="dakcj-cat-nav-label">Catégorie : —</div>
+                <div class="dakcj-cat-nav-btns">
+                    <button type="button" id="dakcj-cat-prev" title="Catégorie précédente">←</button>
+                    <span id="dakcj-cat-counter" style="font-size:11px;color:#cbd5e1;">0 / 0</span>
+                    <button type="button" id="dakcj-cat-next" title="Catégorie suivante">→</button>
+                    <button type="button" id="dakcj-cat-load" class="dakcj-btn" style="padding:7px 11px;font-size:11px;">Importer cette catégorie</button>
+                </div>
+            </div>
         </section>
         `;
+    }
+
+    buildFlatCategoriesFromApi() {
+        const base = getFlatCategoriesList();
+        const apiList = Array.isArray(this.categories) ? this.categories : [];
+        if (!apiList.length) return base;
+
+        const seen = new Set(base.map(i => i.name.toLowerCase()));
+        const merged = base.slice();
+        for (const c of apiList) {
+            const key = String(c.name || "").trim().toLowerCase();
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            merged.push({
+                domain: c.parentName || "Catalogue CJ",
+                name: c.name,
+                id: c.id
+            });
+        }
+        return merged;
+    }
+
+    updateCategoryNavigator() {
+        this.flatCategories = this.buildFlatCategoriesFromApi();
+        const total = this.flatCategories.length;
+        if (!total) return;
+        if (this.catNavIndex < 0) this.catNavIndex = total - 1;
+        if (this.catNavIndex >= total) this.catNavIndex = 0;
+
+        const current = this.flatCategories[this.catNavIndex];
+        const labelEl = this.container.querySelector("#dakcj-cat-nav-label");
+        const counterEl = this.container.querySelector("#dakcj-cat-counter");
+        if (labelEl) labelEl.textContent = `Catégorie : ${current.domain} › ${current.name}`;
+        if (counterEl) counterEl.textContent = `${this.catNavIndex + 1} / ${total}`;
+    }
+
+    selectCategoryByNavigator(autoSearch = true) {
+        this.updateCategoryNavigator();
+        const current = this.flatCategories[this.catNavIndex];
+        if (!current) return;
+
+        const domainSel = this.container.querySelector("#dakcj-domain");
+        const catInput = this.container.querySelector("#dakcj-category");
+
+        if (domainSel && CJ_DOMAIN_TREE[current.domain]) {
+            this.selectedDomain = current.domain;
+            domainSel.value = current.domain;
+            this.refreshCategoryDatalist();
+        }
+        if (catInput) catInput.value = current.name;
+
+        this.categoryLabel = current.name;
+        const matchedId = current.id || this.getCategoryId(current.name);
+        if (matchedId && matchedId !== current.name) {
+            this.categoryId = matchedId;
+        } else {
+            this.categoryId = "";
+            this.keyword = current.name;
+        }
+
+        if (autoSearch) {
+            this.page = 1;
+            this.search();
+        }
     }
 
     populateDomainSelect() {
@@ -374,6 +511,18 @@ class DakproCJCatalog {
         $("#dakcj-view-all-publisher").addEventListener("click", () => this.openAllInPublisher());
         $("#dakcj-prev").addEventListener("click", () => { if (this.page > 1 && !this.loading) { this.page--; this.search(); } });
         $("#dakcj-next").addEventListener("click", () => { if (this.page < this.totalPages && !this.loading) { this.page++; this.search(); } });
+
+        $("#dakcj-cat-prev").addEventListener("click", () => {
+            this.catNavIndex--;
+            this.selectCategoryByNavigator(false);
+        });
+        $("#dakcj-cat-next").addEventListener("click", () => {
+            this.catNavIndex++;
+            this.selectCategoryByNavigator(false);
+        });
+        $("#dakcj-cat-load").addEventListener("click", () => {
+            this.selectCategoryByNavigator(true);
+        });
     }
 
     updateSelectedCount() {
@@ -389,13 +538,17 @@ class DakproCJCatalog {
         const variants = raw.map((v, i) => ({
             id: v.variantId || `var_${i}`,
             name: v.variantNameEn || v.variantName || `Variante ${i + 1}`,
+            couleur: v.variantNameEn || v.variantName || `Variante ${i + 1}`,
             price: Number(v.variantPrice || v.price || 0),
             stock: Number(v.variantStock || 0),
             image: v.variantImage || v.image || ""
         }));
         this.variantsCache.set(pid, variants);
         const prod = this.products.get(pid);
-        if (prod) prod.variants = variants;
+        if (prod) {
+            prod.variants = variants;
+            prod.variantes = variants;
+        }
         return variants;
     }
 
@@ -469,13 +622,14 @@ class DakproCJCatalog {
                 const pid = btn.dataset.pid;
                 const prod = this.products.get(pid);
                 if (!prod) return;
+                btn.disabled = true;
+                btn.textContent = "Préparation variantes...";
                 try {
                     const variants = await this.fetchProductVariants(pid);
                     prod.variants = variants;
+                    prod.variantes = variants;
                 } catch (_) { /* continue sans bloquer */ }
-                window.dpeBulkQueue = [prod];
-                localStorage.setItem("dakpro_cj_bulk_queue", JSON.stringify([prod]));
-                await openPublisherModule(prod, this.containerId);
+                await sendToPublisher(prod, this.containerId);
             });
         });
 
@@ -521,9 +675,7 @@ class DakproCJCatalog {
             return;
         }
 
-        window.dpeBulkQueue = queue;
-        localStorage.setItem("dakpro_cj_bulk_queue", JSON.stringify(queue));
-        await openPublisherModule(queue, this.containerId);
+        await sendToPublisher(queue, this.containerId);
     }
 
     async openAllInPublisher() {
@@ -536,15 +688,12 @@ class DakproCJCatalog {
             return;
         }
 
-        window.dpeBulkQueue = queue;
         window.dpeAllCatalogProducts = allProducts;
-        localStorage.setItem("dakpro_cj_bulk_queue", JSON.stringify(queue));
-
         document.dispatchEvent(new CustomEvent("dakpro:importAllToPublisher", {
             detail: { products: queue, allProducts, containerId: this.containerId }
         }));
 
-        await openPublisherModule(queue, this.containerId);
+        await sendToPublisher(queue, this.containerId);
     }
 
     async loadCategories() {
@@ -567,10 +716,12 @@ class DakproCJCatalog {
             visit(categories);
             this.categories = flattened;
             this.refreshCategoryDatalist();
+            this.updateCategoryNavigator();
             this.status("● CONNECTEUR CJ PRÊT");
         } catch (e) {
             console.warn("Catégories CJ (fallback actif):", e);
             this.refreshCategoryDatalist();
+            this.updateCategoryNavigator();
         }
     }
 
@@ -659,6 +810,7 @@ export function init() {
         window.dakproCatalogInstance.container = container;
         window.dakproCatalogInstance.render();
         window.dakproCatalogInstance.populateDomainSelect();
+        window.dakproCatalogInstance.updateCategoryNavigator();
         window.dakproCatalogInstance.events();
     }
     return window.dakproCatalogInstance;
