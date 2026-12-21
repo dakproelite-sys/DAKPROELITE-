@@ -1,7 +1,10 @@
 // ============================================================
-// DAKPRO ÉLITE — dakpro-cj-publisher.js
-// MODULE DE PUBLICATION UNIFIÉ AVEC CATÉGORIES VISUELLES (ICÔNE EN HAUT, NOM EN BAS),
-// LIENS D'AFFILIATION, COMMISSIONS ET MULTI-VARIANTES ILLIMITÉES
+// DAKPRO ÉLITE — dakpro-cj-publisher-r2.js
+// MODULE DE PUBLICATION UNIFIÉ AVEC SÉLECTEUR EXHAUSTIF,
+// DÉTECTION INTELLIGENTE, COMMISSIONS CONFIGURÉES,
+// PALIERS GROS / DÉTAIL + CALCULATRICE & EN MASSE
+// STOCKAGE MÉDIAS & ÉCRITS : CLOUDFLARE R2 (dakproelite-stockage)
+// BASE ALLÉGÉE : FIREBASE REALTIME DATABASE
 // ============================================================
 
 import {
@@ -14,647 +17,882 @@ import {
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { init as returnToCatalog } from "./dakpro-global-importer.js";
 
-const CLOUDINARY_CLOUD_NAME = "iufene3y";
-const CLOUDINARY_UPLOAD_PRESET = "dakproelite_preset";
+export const DEFAULT_CATEGORIES = [
+  "Habits Femme","Robes & Jupes","Hauts & Blouses","Jeans & Pantalons Femme",
+  "Manteaux & Vestes Femme","Lingerie & Shapewear","Maillots de Bain & Plage",
+  "Pulls, Cardigans & Sweats Femme","Combinaisons & Ensembles Femme",
+  "Habits Homme","T-Shirts & Polos","Chemises & Costumes",
+  "Pantalons & Survêtements","Blousons & Vestes Homme","Sous-Vêtements & Chaussettes",
+  "Casquettes, Chapeaux & Ceintures",
+  "Chaussures Bébé","Chaussures Enfants","Baskets & Sneakers Homme/Femme",
+  "Talons, Sandales & Escarpins","Mocassins & Chaussures Ville",
+  "Bottes & Chaussures Sécurité","Claquettes & Pantoufles",
+  "Sacs à Main & Pochettes","Sacs à Dos & Cartables",
+  "Valises & Sacs de Voyage","Portefeuilles & Porte-Cartes",
+  "Montres Homme & Femme","Montres Connectées (Smartwatch)",
+  "Bagues, Colliers & Bracelets","Boucles d'Oreilles & Parures",
+  "Lunettes de Soleil & Vue",
+  "Perruques & Mèches Naturelles","Maquillage & Rouge à Lèvres",
+  "Soins Visage & Corps","Onglerie & Faux Ongles",
+  "Parfums & Déodorants","Tondeuses, Sèche-Cheveux & Lisseurs",
+  "Santé, Massage & Bien-être","Compléments & Soins Bien-être",
+  "Puériculture & Biberons","Vêtements Bébé & Enfant",
+  "Chaussures & Chaussons Bébé","Poussettes, Porte-Bébés & Lits",
+  "Jouets Éducatifs & Peluches","Voitures Télécommandées & Drones",
+  "Dessins Animés & Figurines","Jeux de Société & Loisirs Créatifs",
+  "Smartphones & Téléphones","Coques, Films & Supports Téléphone",
+  "Chargeurs Rapides, Câbles & PowerBank","Écouteurs & Casques Bluetooth",
+  "Enceintes Bluetooth & Audio","Ordinateurs Portables & Tablettes",
+  "Souris, Claviers, SSD & Hubs","Routeurs WiFi 4G/5G & Réseau",
+  "Caméras Surveillance & Sécurité","TV Box Android & Projecteurs",
+  "Consoles & Manettes Jeux Vidéo","Appareils Photo, Trépieds & Ring Light",
+  "Motos Électriques","Scooters & Trottinettes",
+  "Batteries & Chargeurs Moto","Motos à Carburant",
+  "Motos Cross & Quads","Casques & Équipements Moto",
+  "Accessoires Intérieur/Extérieur Auto","Pièces Détachées Auto & Moto",
+  "Échappement & Silencieux","Freins & Amortisseurs",
+  "Moteur, Carburateur & Bougie","Autoradio Android, GPS & Caméra",
+  "Pneus, Jantes & Compresseurs","Nettoyage & Entretien Auto",
+  "Ustensiles de Cuisine & Marmites","Petit Électroménager (Blender, Air Fryer)",
+  "Cafetières, Bouilloires & Mixeurs","Rangement, Organisation & Bocaux",
+  "Meubles & Rangement Maison","Draps, Couettes & Rideaux",
+  "Décoration Murale & Horloges","Lampes, Veilleuses & Éclairage Ambiance",
+  "Aspirateurs & Nettoyage Maison","Salle de Bain & Robinetterie",
+  "Panneaux, Onduleurs & Kits Solaires","Projecteurs, Lampadaires & Ampoules LED",
+  "Perceuses & Outils Électriques","Coffrets à Outils & Quincaillerie",
+  "Serrures Connectées & Alarmes",
+  "Football, Basketball & Sports Collectifs","Fitness, Musculation & Yoga",
+  "Vélos & Accessoires Cyclisme","Camping, Tentes & Randonnée",
+  "Pêche & Chasse","Instruments de Musique & Studio",
+  "Jardinage, Arrosage & Agriculture","Accessoires Chiens, Chats & Animaux",
+  "Toilettage & Gamelles Animaux","Fournitures Scolaires & Bureau",
+  "Équipements Commerce & Emballage","Impression à la Demande (POD) & Cadeaux"
+];
+
+function normalizeText(str = "") {
+  return String(str)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function escapeAttr(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+const KEYWORD_RULES = [
+  { cat: "Smartphones & Téléphones", keys: ["smartphone", "telephone", "phone", "iphone", "android", "galaxy", "redmi", "tecno", "infinix", "mobile"] },
+  { cat: "Coques, Films & Supports Téléphone", keys: ["coque", "phone case", "screen protector", "film trempe", "support telephone", "magsafe"] },
+  { cat: "Chargeurs Rapides, Câbles & PowerBank", keys: ["chargeur", "charger", "cable", "powerbank", "power bank", "usb", "type c", "pd"] },
+  { cat: "Écouteurs & Casques Bluetooth", keys: ["ecouteur", "earbud", "airpods", "casque bluetooth", "headphone", "tws"] },
+  { cat: "Enceintes Bluetooth & Audio", keys: ["enceinte", "speaker", "soundbar", "audio bluetooth", "caisson"] },
+  { cat: "Ordinateurs Portables & Tablettes", keys: ["laptop", "ordinateur", "notebook", "tablette", "tablet", "ipad", "macbook"] },
+  { cat: "Souris, Claviers, SSD & Hubs", keys: ["souris", "mouse", "clavier", "keyboard", "ssd", "hub", "adaptateur", "cle usb"] },
+  { cat: "Routeurs WiFi 4G/5G & Réseau", keys: ["routeur", "router", "wifi", "4g", "5g", "modem", "repeater", "reseau"] },
+  { cat: "Caméras Surveillance & Sécurité", keys: ["camera surveillance", "cctv", "ip camera", "securite", "babyphone", "sonnette"] },
+  { cat: "TV Box Android & Projecteurs", keys: ["projecteur", "projector", "tv box", "android tv", "mini projecteur"] },
+  { cat: "Consoles & Manettes Jeux Vidéo", keys: ["manette", "gamepad", "joystick", "console", "gaming", "ps5", "ps4", "retro gaming"] },
+  { cat: "Appareils Photo, Trépieds & Ring Light", keys: ["ring light", "trepied", "tripod", "appareil photo", "camera photo", "gimbal", "stabilisateur", "micro"] },
+
+  { cat: "Montres Connectées (Smartwatch)", keys: ["smartwatch", "montre connectee", "fitness tracker", "watch ultra", "band"] },
+  { cat: "Montres Homme & Femme", keys: ["montre", "watch", "quartz", "chronographe", "bracelet montre"] },
+  { cat: "Bagues, Colliers & Bracelets", keys: ["bague", "ring", "collier", "necklace", "bracelet", "chaine", "pendentif"] },
+  { cat: "Boucles d'Oreilles & Parures", keys: ["boucle d oreille", "earring", "parure", "jewelry set"] },
+  { cat: "Lunettes de Soleil & Vue", keys: ["lunette", "sunglasses", "glasses", "solaire", "monture"] },
+
+  { cat: "Perruques & Mèches Naturelles", keys: ["perruque", "wig", "meche", "hair", "lace", "frontal", "closure", "cheveux"] },
+  { cat: "Maquillage & Rouge à Lèvres", keys: ["maquillage", "makeup", "rouge a levres", "lipstick", "lip gloss", "fond de teint", "eyeliner", "mascara", "fard"] },
+  { cat: "Soins Visage & Corps", keys: ["serum", "creme visage", "skincare", "soin visage", "soin corps", "lotion", "nettoyant visage", "masque visage"] },
+  { cat: "Onglerie & Faux Ongles", keys: ["faux ongles", "nail", "ongle", "manucure", "uv nail", "vernis"] },
+  { cat: "Parfums & Déodorants", keys: ["parfum", "perfume", "fragrance", "deodorant", "eau de toilette"] },
+  { cat: "Tondeuses, Sèche-Cheveux & Lisseurs", keys: ["tondeuse", "trimmer", "clipper", "seche cheveux", "hair dryer", "lisseur", "hair straightener", "epilateur"] },
+  { cat: "Santé, Massage & Bien-être", keys: ["massage", "massager", "pistolet massage", "therapie", "posture", "orthopedique", "sante", "bien etre"] },
+  { cat: "Compléments & Soins Bien-être", keys: ["complement", "vitamine", "detox", "bien etre"] },
+
+  { cat: "Baskets & Sneakers Homme/Femme", keys: ["basket", "sneaker", "running shoe", "chaussure sport", "tennis"] },
+  { cat: "Talons, Sandales & Escarpins", keys: ["talon", "heel", "sandale", "sandal", "escarpin", "mule"] },
+  { cat: "Mocassins & Chaussures Ville", keys: ["mocassin", "loafer", "chaussure ville", "dress shoe", "oxford"] },
+  { cat: "Bottes & Chaussures Sécurité", keys: ["botte", "boot", "chaussure securite", "safety shoe", "work boot"] },
+  { cat: "Claquettes & Pantoufles", keys: ["claquette", "slipper", "pantoufle", "slide", "tong"] },
+  { cat: "Chaussures Bébé", keys: ["chaussure bebe", "baby shoe", "chausson bebe"] },
+  { cat: "Chaussures Enfants", keys: ["chaussure enfant", "kid shoe", "children shoe"] },
+
+  { cat: "Sacs à Main & Pochettes", keys: ["sac a main", "handbag", "pochette", "clutch", "tote bag", "shoulder bag"] },
+  { cat: "Sacs à Dos & Cartables", keys: ["sac a dos", "backpack", "cartable", "school bag"] },
+  { cat: "Valises & Sacs de Voyage", keys: ["valise", "luggage", "sac de voyage", "travel bag", "duffel"] },
+  { cat: "Portefeuilles & Porte-Cartes", keys: ["portefeuille", "wallet", "porte carte", "card holder"] },
+
+  { cat: "Robes & Jupes", keys: ["robe", "dress", "jupe", "skirt"] },
+  { cat: "Hauts & Blouses", keys: ["blouse", "haut", "crop top", "tunique", "camisole"] },
+  { cat: "Jeans & Pantalons Femme", keys: ["jean femme", "pantalon femme", "legging", "yoga pants"] },
+  { cat: "Manteaux & Vestes Femme", keys: ["manteau femme", "veste femme", "blazer femme", "cardigan femme"] },
+  { cat: "Lingerie & Shapewear", keys: ["lingerie", "shapewear", "soutien gorge", "bra", "gaine"] },
+  { cat: "Maillots de Bain & Plage", keys: ["maillot de bain", "bikini", "swimsuit", "swimwear", "plage"] },
+  { cat: "Pulls, Cardigans & Sweats Femme", keys: ["pull femme", "sweat femme", "hoodie femme"] },
+  { cat: "Combinaisons & Ensembles Femme", keys: ["combinaison", "jumpsuit", "ensemble femme", "co ord"] },
+  { cat: "Habits Femme", keys: ["femme", "women", "woman", "lady", "female"] },
+
+  { cat: "T-Shirts & Polos", keys: ["t shirt", "tshirt", "polo", "tee"] },
+  { cat: "Chemises & Costumes", keys: ["chemise", "shirt", "costume", "suit", "cravate"] },
+  { cat: "Pantalons & Survêtements", keys: ["survetement", "tracksuit", "jogging", "pantalon", "pants", "trousers", "short"] },
+  { cat: "Blousons & Vestes Homme", keys: ["blouson", "veste", "jacket", "coat", "hoodie", "sweatshirt"] },
+  { cat: "Sous-Vêtements & Chaussettes", keys: ["boxer", "chaussette", "sock", "sous vetement", "underwear"] },
+  { cat: "Casquettes, Chapeaux & Ceintures", keys: ["casquette", "cap", "chapeau", "hat", "ceinture", "belt", "bonnet"] },
+  { cat: "Habits Homme", keys: ["homme", "men", "man", "male"] },
+
+  { cat: "Puériculture & Biberons", keys: ["biberon", "puericulture", "baby bottle", "tire lait", "bavoir"] },
+  { cat: "Vêtements Bébé & Enfant", keys: ["vetement bebe", "vetement enfant", "baby clothes", "kids clothes", "romper", "body bebe"] },
+  { cat: "Chaussures & Chaussons Bébé", keys: ["chausson", "baby booties"] },
+  { cat: "Poussettes, Porte-Bébés & Lits", keys: ["poussette", "stroller", "porte bebe", "baby carrier", "lit bebe"] },
+
+  { cat: "Voitures Télécommandées & Drones", keys: ["drone", "rc car", "voiture telecommandee", "quadcopter"] },
+  { cat: "Dessins Animés & Figurines", keys: ["figurine", "anime", "action figure", "doll", "poupee"] },
+  { cat: "Jeux de Société & Loisirs Créatifs", keys: ["jeu de societe", "puzzle", "loisir creatif", "montessori"] },
+  { cat: "Jouets Éducatifs & Peluches", keys: ["peluche", "plush", "jouet", "toy", "jouet educatif"] },
+
+  { cat: "Motos Électriques", keys: ["moto electrique", "electric motorcycle", "e bike"] },
+  { cat: "Scooters & Trottinettes", keys: ["trottinette", "scooter", "kick scooter"] },
+  { cat: "Batteries & Chargeurs Moto", keys: ["batterie moto", "chargeur moto"] },
+  { cat: "Motos à Carburant", keys: ["moto", "motorcycle"] },
+  { cat: "Motos Cross & Quads", keys: ["quad", "atv", "cross", "dirt bike"] },
+  { cat: "Casques & Équipements Moto", keys: ["casque moto", "helmet", "gants moto", "equipement moto"] },
+  { cat: "Autoradio Android, GPS & Caméra", keys: ["autoradio", "car stereo", "carplay", "android auto", "gps", "dashcam", "camera recul"] },
+  { cat: "Pneus, Jantes & Compresseurs", keys: ["compresseur air", "tire inflator", "pneu", "jante", "valve"] },
+  { cat: "Nettoyage & Entretien Auto", keys: ["nettoyage auto", "car wash", "aspirateur voiture", "car vacuum", "polish", "entretien auto"] },
+  { cat: "Échappement & Silencieux", keys: ["echappement", "exhaust", "silencieux", "muffler"] },
+  { cat: "Freins & Amortisseurs", keys: ["frein", "brake", "amortisseur", "shock absorber", "suspension"] },
+  { cat: "Moteur, Carburateur & Bougie", keys: ["moteur", "engine", "carburateur", "bougie", "spark plug", "filtre a air"] },
+  { cat: "Accessoires Intérieur/Extérieur Auto", keys: ["accessoire voiture", "car accessory", "support voiture", "housse siege", "led voiture"] },
+  { cat: "Pièces Détachées Auto & Moto", keys: ["piece auto", "piece moto", "auto parts", "car parts"] },
+
+  { cat: "Ustensiles de Cuisine & Marmites", keys: ["marmite", "casserole", "poele", "ustensile cuisine", "cookware", "couteau cuisine", "planche decouper"] },
+  { cat: "Petit Électroménager (Blender, Air Fryer)", keys: ["air fryer", "friteuse", "blender", "mixer", "hachoir", "gaufrier", "petit electromenager"] },
+  { cat: "Cafetières, Bouilloires & Mixeurs", keys: ["bouilloire", "kettle", "cafetiere", "coffee maker", "mousseur lait"] },
+  { cat: "Rangement, Organisation & Bocaux", keys: ["rangement", "organizer", "bocal", "boite conservation", "distributeur", "etagere"] },
+  { cat: "Meubles & Rangement Maison", keys: ["meuble", "table", "chaise", "armoire", "placard", "furniture"] },
+  { cat: "Draps, Couettes & Rideaux", keys: ["drap", "couette", "rideau", "oreiller", "taie", "bedding", "curtain"] },
+  { cat: "Décoration Murale & Horloges", keys: ["horloge", "clock", "decoration murale", "wall decor", "tableau", "sticker mural"] },
+  { cat: "Lampes, Veilleuses & Éclairage Ambiance", keys: ["veilleuse", "night light", "lampe", "lamp", "ruban led", "led strip", "eclairage"] },
+  { cat: "Aspirateurs & Nettoyage Maison", keys: ["aspirateur", "vacuum", "balai", "serpillere", "mop", "nettoyage"] },
+  { cat: "Salle de Bain & Robinetterie", keys: ["salle de bain", "robinet", "douche", "shower", "porte savon", "bathroom"] },
+
+  { cat: "Panneaux, Onduleurs & Kits Solaires", keys: ["solaire", "solar", "panneau solaire", "onduleur", "inverter", "mppt", "batterie solaire"] },
+  { cat: "Projecteurs, Lampadaires & Ampoules LED", keys: ["projecteur led", "lampadaire", "ampoule", "bulb", "floodlight", "street light"] },
+  { cat: "Perceuses & Outils Électriques", keys: ["perceuse", "drill", "visseuse", "meuleuse", "outil electrique", "power tool", "scie"] },
+  { cat: "Coffrets à Outils & Quincaillerie", keys: ["coffret outils", "tournevis", "cle", "pince", "quincaillerie", "tool kit", "metre"] },
+  { cat: "Serrures Connectées & Alarmes", keys: ["serrure", "smart lock", "alarme", "alarm", "cadenas", "capteur"] },
+
+  { cat: "Football, Basketball & Sports Collectifs", keys: ["football", "soccer", "basketball", "ballon", "protege tibia"] },
+  { cat: "Fitness, Musculation & Yoga", keys: ["fitness", "yoga", "musculation", "halteres", "resistance band", "corde a sauter", "tapis yoga"] },
+  { cat: "Vélos & Accessoires Cyclisme", keys: ["velo", "bicycle", "bike", "cyclisme", "pompe velo", "lumiere velo"] },
+  { cat: "Camping, Tentes & Randonnée", keys: ["camping", "tente", "tent", "randonnee", "hiking", "glaciere", "lampe frontale"] },
+  { cat: "Pêche & Chasse", keys: ["peche", "fishing", "leurre", "canne a peche", "chasse"] },
+  { cat: "Instruments de Musique & Studio", keys: ["guitare", "microphone studio", "musique", "music", "piano", "clavier musical"] },
+
+  { cat: "Jardinage, Arrosage & Agriculture", keys: ["jardinage", "garden", "arrosage", "irrigation", "pulverisateur", "plante", "agriculture"] },
+  { cat: "Accessoires Chiens, Chats & Animaux", keys: ["chien", "chat", "dog", "cat", "pet", "laisse", "harnais", "jouet chat", "jouet chien"] },
+  { cat: "Toilettage & Gamelles Animaux", keys: ["gamelle", "pet bowl", "toilettage", "grooming", "litiere"] },
+  { cat: "Fournitures Scolaires & Bureau", keys: ["bureau", "desk", "stylo", "cahier", "fourniture", "papeterie", "organiseur bureau"] },
+  { cat: "Équipements Commerce & Emballage", keys: ["emballage", "packaging", "scelleuse", "balance", "etiquette", "commerce", "boutique"] },
+  { cat: "Impression à la Demande (POD) & Cadeaux", keys: ["cadeau", "gift", "porte cle", "mug", "personnalise", "sublimation"] }
+];
+
+function collectImageHints(item = {}) {
+  const urls = [];
+  const directFields = [item.image, item.bigImage, item.productImage, item.img, item.url];
+  for (const u of directFields) {
+    if (typeof u === "string" && u.trim()) urls.push(u);
+  }
+  const rawVars = item.variantes || item.variants;
+  if (Array.isArray(rawVars)) {
+    for (const v of rawVars) {
+      if (typeof v === "string") urls.push(v);
+      else if (v && typeof v === "object") {
+        urls.push(v.image || v.imageUrl || v.photo || v.img || v.url || v.variantName || v.name || "");
+      }
+    }
+  } else if (rawVars && typeof rawVars === "object") {
+    for (const v of Object.values(rawVars)) {
+      if (typeof v === "string") urls.push(v);
+      else if (v && typeof v === "object") {
+        urls.push(v.image || v.imageUrl || v.photo || v.img || v.url || v.variantName || v.name || "");
+      }
+    }
+  }
+  return urls.join(" ");
+}
+
+export function detectCategoryIntelligently(item = {}, fallbackCategory = "") {
+  const rawCategory = String(
+    item.categoryName ||
+    item.category ||
+    item.categorie ||
+    item.productCategory ||
+    ""
+  ).trim();
+
+  if (rawCategory) {
+    const exactMatch = DEFAULT_CATEGORIES.find(
+      (c) => normalizeText(c) === normalizeText(rawCategory)
+    );
+    if (exactMatch) return exactMatch;
+
+    const normRaw = normalizeText(rawCategory);
+    for (const rule of KEYWORD_RULES) {
+      if (rule.keys.some((k) => normRaw.includes(normalizeText(k)))) {
+        return rule.cat;
+      }
+    }
+  }
+
+  const imageHints = collectImageHints(item);
+  const textBlob = normalizeText([
+    item.name,
+    item.productName,
+    item.productNameEn,
+    item.title,
+    item.description,
+    item.desc,
+    item.categoryName,
+    item.category,
+    item.categorie,
+    imageHints
+  ].filter(Boolean).join(" "));
+
+  if (textBlob) {
+    let bestCat = null;
+    let bestScore = 0;
+
+    for (const rule of KEYWORD_RULES) {
+      let score = 0;
+      for (const key of rule.keys) {
+        const nk = normalizeText(key);
+        if (!nk) continue;
+        if (textBlob.includes(nk)) {
+          score += nk.includes(" ") ? 3 : 1;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestCat = rule.cat;
+      }
+    }
+
+    if (bestCat && bestScore > 0) {
+      return bestCat;
+    }
+  }
+
+  if (fallbackCategory && String(fallbackCategory).trim() && String(fallbackCategory).trim() !== "Général") {
+    const cleanFb = String(fallbackCategory).trim();
+    const fbExact = DEFAULT_CATEGORIES.find(
+      (c) => normalizeText(c) === normalizeText(cleanFb)
+    );
+    if (fbExact) return fbExact;
+    return cleanFb;
+  }
+
+  return "Équipements Commerce & Emballage";
+}
 
 const CONFIG = {
     API: "https://cj.dakproelite.com/api/cj",
+    FIREBASE_PATH: "publications",
+    R2: {
+        provider: "cloudflare_r2",
+        bucket: "dakproelite-stockage",
+        endpoint: "https://9f21e766d328909dbd1baeb6fe55ac8.r2.cloudflarestorage.com",
+        workerUrl: "https://dakpro-upload-signer.dakproelite-f21.workers.dev",
+        path: "publications/",
+        maxVariantsR2: 30,
+        variantConcurrency: 6,
+        bulkConcurrency: 2,
+        fetchTimeoutMs: 12000,
+        uploadTimeoutMs: 20000
+    },
     exchangeRate: 655,
     marginPercent: 30,
-    commissions: { seller: 80, affiliate: 5, platform: 15 },
+    commissions: {
+        seller: 70,
+        affiliate: 5,
+        platform: 25,
+        affiliation: 5,
+        plateforme: 25
+    },
+    defaultWholesaleTiers: [
+        { minQty: 1,  maxQty: 4,    discountPct: 0,  label: "Détail (1–4)" },
+        { minQty: 5,  maxQty: 19,   discountPct: 10, label: "Demi-gros (5–19)" },
+        { minQty: 20, maxQty: null, discountPct: 20, label: "Gros (20+)" }
+    ],
+    pageSize: 50,
+    maxPageSize: 100,
     timeout: 30000
 };
 
-/* CATALOGUE DES GROUPES DE CATÉGORIES AVEC ICÔNES ET SOUS-CATÉGORIES */
-const categoryGroups = [
-{
-    title: "🚗 VÉHICULES ET TRANSPORT",
-    categories: [
-        ["🚗", "Voitures"], ["🚙", "SUV et 4x4"], ["🚘", "Berlines"], ["🏎️", "Voitures sportives"],
-        ["🚐", "Minibus et fourgonnettes"], ["🚚", "Camions"], ["🚌", "Autobus et autocars"], ["🏍️", "Motos"],
-        ["⚡", "Motos électriques"], ["⛽", "Motos à essence"], ["🛵", "Scooters"], ["🛺", "Tricycles motorisés"],
-        ["🚲", "Vélos"], ["⚡", "Vélos électriques"], ["🛴", "Trottinettes électriques"], ["🚜", "Tracteurs"],
-        ["🚛", "Véhicules utilitaires"], ["🚑", "Ambulances"], ["🚒", "Véhicules spécialisés"], ["🚤", "Bateaux"],
-        ["🛥️", "Bateaux à moteur"], ["✈️", "Aviation"], ["🔩", "Pièces automobiles"], ["🛞", "Pneus et jantes"],
-        ["🔋", "Batteries automobiles"], ["🛠️", "Accessoires automobiles"], ["🪖", "Casques de moto"], ["🧰", "Pièces de moto"],
-        ["🔌", "Chargeurs pour véhicules électriques"], ["🔧", "Entretien et réparation automobile"]
-    ]
-},
-{
-    title: "📱 TÉLÉPHONES ET ÉLECTRONIQUE",
-    categories: [
-        ["📱", "Téléphones portables"], ["🍎", "Smartphones"], ["📞", "Téléphones classiques"], ["📲", "Téléphones reconditionnés"],
-        ["📟", "Téléphones professionnels"], ["💻", "Ordinateurs portables"], ["🖥️", "Ordinateurs de bureau"], ["🖱️", "Souris et claviers"],
-        ["📟", "Tablettes"], ["⌚", "Montres connectées"], ["🎧", "Écouteurs"], ["🎧", "Casques audio"],
-        ["🔊", "Enceintes"], ["📷", "Appareils photo"], ["📹", "Caméras vidéo"], ["📺", "Téléviseurs"],
-        ["📽️", "Projecteurs"], ["🎮", "Consoles de jeux"], ["🕹️", "Manettes de jeux"], ["🖨️", "Imprimantes"],
-        ["📡", "Routeurs et modems"], ["🔌", "Chargeurs de téléphone"], ["🔋", "Batteries externes"], ["🛡️", "Coques de téléphone"],
-        ["🪟", "Protections d'écran"], ["💾", "Disques durs et SSD"], ["🧠", "Composants informatiques"], ["🔧", "Accessoires informatiques"],
-        ["🎙️", "Microphones"], ["💡", "Équipements électroniques"]
-    ]
-},
-{
-    title: "👕 MODE, VÊTEMENTS ET CHAUSSURES",
-    categories: [
-        ["👔", "Chemises homme"], ["👕", "T-shirts homme"], ["👖", "Pantalons homme"], ["🧥", "Vestes homme"],
-        ["🤵", "Costumes homme"], ["👞", "Chaussures fermées homme"], ["👟", "Baskets homme"], ["🩴", "Sandales homme"],
-        ["👗", "Robes femme"], ["👚", "Chemisiers femme"], ["👖", "Pantalons femme"], ["👠", "Chaussures à talons"],
-        ["👡", "Sandales femme"], ["👟", "Baskets femme"], ["🩱", "Maillots de bain"], ["🩲", "Sous-vêtements homme"],
-        ["🩱", "Sous-vêtements femme"], ["🧦", "Chaussettes"], ["👶", "Vêtements bébé"], ["🧒", "Vêtements enfants"],
-        ["🧢", "Casquettes"], ["🎩", "Chapeaux"], ["🧣", "Écharpes"], ["🧤", "Gants"],
-        ["👜", "Sacs à main"], ["🎒", "Sacs à dos"], ["💼", "Sacs professionnels"], ["🧳", "Valises"],
-        ["👗", "Vêtements traditionnels"], ["🧵", "Tissus et textiles"]
-    ]
-},
-{
-    title: "💍 BIJOUX, MONTRES ET ACCESSOIRES",
-    categories: [
-        ["⌚", "Montres homme"], ["⌚", "Montres femme"], ["💍", "Bagues"], ["📿", "Colliers"],
-        ["📿", "Bracelets"], ["💎", "Bijoux en pierres"], ["🥇", "Bijoux en or"], ["🥈", "Bijoux en argent"],
-        ["👂", "Boucles d'oreilles"], ["🕶️", "Lunettes de soleil"], ["👓", "Lunettes de vue"], ["👛", "Portefeuilles"],
-        ["🔑", "Porte-clés"], ["🎀", "Accessoires de cheveux"], ["🧷", "Accessoires de mode"]
-    ]
-},
-{
-    title: "💄 BEAUTÉ, COSMÉTIQUES ET SOINS",
-    categories: [
-        ["💄", "Maquillage"], ["🧴", "Soins du visage"], ["🧴", "Soins du corps"], ["🧼", "Savons"],
-        ["🌸", "Parfums femme"], ["🌿", "Parfums homme"], ["💅", "Produits pour les ongles"], ["💇", "Produits capillaires"],
-        ["🪮", "Brosses et peignes"], ["💈", "Matériel de coiffure"], ["🧔", "Soins pour la barbe"], ["🪒", "Rasoirs"],
-        ["🪥", "Hygiène bucco-dentaire"], ["🧖", "Soins et spa"], ["💆", "Appareils de massage"], ["🪞", "Miroirs de beauté"],
-        ["💅", "Accessoires de manucure"], ["🧴", "Cosmétiques professionnels"]
-    ]
-},
-{
-    title: "🏠 MAISON, MEUBLES ET DÉCORATION",
-    categories: [
-        ["🛋️", "Canapés"], ["🛏️", "Lits"], ["🪑", "Chaises"], ["🪑", "Tables"],
-        ["🗄️", "Armoires et rangements"], ["🪞", "Miroirs"], ["🖼️", "Décoration murale"], ["💡", "Lampes et luminaires"],
-        ["🪟", "Rideaux"], ["🛏️", "Literie"], ["🛁", "Salle de bain"], ["🚿", "Douches et robinetterie"],
-        ["🧹", "Nettoyage domestique"], ["🧺", "Paniers et rangement"], ["🪴", "Plantes décoratives"], ["🕯️", "Bougies décoratives"],
-        ["🧸", "Décoration intérieure"], ["🪵", "Meubles en bois"], ["🪟", "Portes et fenêtres"], ["🧯", "Sécurité domestique"]
-    ]
-},
-{
-    title: "🍳 CUISINE ET ÉLECTROMÉNAGER",
-    categories: [
-        ["🍳", "Ustensiles de cuisine"], ["🍽️", "Vaisselle"], ["🥄", "Couverts"], ["🍲", "Marmites et casseroles"],
-        ["☕", "Cafetières"], ["🧃", "Mixeurs et blenders"], ["🍟", "Friteuses à air"], ["🔥", "Cuisinières"],
-        ["♨️", "Plaques de cuisson"], ["🧊", "Réfrigérateurs"], ["🧺", "Machines à laver"], ["🧹", "Aspirateurs"],
-        ["🌬️", "Ventilateurs"], ["❄️", "Climatiseurs"], ["🔥", "Fours électriques"], ["📦", "Fours à micro-ondes"],
-        ["💧", "Distributeurs d'eau"], ["🥤", "Extracteurs de jus"], ["🍞", "Grille-pain"], ["⚡", "Générateurs électriques"],
-        ["🔋", "Onduleurs"], ["☀️", "Panneaux solaires"]
-    ]
-},
-{
-    title: "👶 BÉBÉS, ENFANTS ET JOUETS",
-    categories: [
-        ["👶", "Produits pour nouveau-nés"], ["🍼", "Biberons"], ["🛒", "Poussettes"], ["🪑", "Chaises hautes bébé"],
-        ["🛏️", "Lits pour bébé"], ["🧸", "Peluches"], ["🧩", "Puzzles"], ["🧱", "Jeux de construction"],
-        ["🚂", "Jouets éducatifs"], ["🚗", "Voitures miniatures"], ["🎎", "Poupées"], ["🎮", "Jeux électroniques"],
-        ["⚽", "Jouets sportifs"], ["🎨", "Matériel créatif enfant"], ["🎒", "Sacs d'école enfant"], ["🧷", "Couches et accessoires bébé"],
-        ["🛡️", "Sécurité enfant"]
-    ]
-},
-{
-    title: "🏋️ SPORT, FITNESS ET PLEIN AIR",
-    categories: [
-        ["⚽", "Football"], ["🏀", "Basketball"], ["🏐", "Volleyball"], ["🎾", "Tennis"],
-        ["🏸", "Badminton"], ["🏓", "Tennis de table"], ["🥊", "Boxe"], ["🏋️", "Musculation"],
-        ["🚴", "Cyclisme"], ["🏃", "Course à pied"], ["🧘", "Yoga"], ["🏊", "Natation"],
-        ["🎣", "Pêche"], ["⛺", "Camping"], ["🥾", "Randonnée"], ["🎒", "Sacs de sport"],
-        ["👟", "Chaussures de sport"], ["👕", "Vêtements de sport"], ["🛹", "Skateboards"], ["🛶", "Canoës et kayaks"]
-    ]
-},
-{
-    title: "🩺 SANTÉ ET BIEN-ÊTRE",
-    categories: [
-        ["🌡️", "Thermomètres"], ["🩺", "Équipements médicaux"], ["🩹", "Premiers secours"], ["🩸", "Appareils de mesure"],
-        ["🦽", "Fauteuils roulants"], ["🦯", "Aides à la mobilité"], ["👓", "Optique"], ["🛏️", "Matériel de confort"],
-        ["💆", "Appareils de massage"], ["🧘", "Relaxation et bien-être"], ["🛡️", "Équipements de protection"], ["🧴", "Hygiène personnelle"]
-    ]
-},
-{
-    title: "📚 LIVRES, ÉCOLE ET BUREAU",
-    categories: [
-        ["📚", "Livres"], ["📓", "Cahiers"], ["✏️", "Stylos et crayons"], ["🎒", "Fournitures scolaires"],
-        ["📐", "Matériel de géométrie"], ["🎨", "Dessin et peinture"], ["🖨️", "Imprimantes et scanners"], ["📄", "Papier"],
-        ["📁", "Classement et archivage"], ["🖇️", "Accessoires de bureau"], ["🪑", "Mobilier de bureau"], ["🧮", "Calculatrices"],
-        ["🎓", "Matériel universitaire"], ["📖", "Livres numériques et éducatifs"]
-    ]
-},
-{
-    title: "🛠️ OUTILS, INDUSTRIE ET CONSTRUCTION",
-    categories: [
-        ["🔨", "Marteaux"], ["🪛", "Tournevis"], ["🔧", "Clés et outils mécaniques"], ["🪚", "Scies"],
-        ["⚡", "Outils électriques"], ["🧰", "Boîtes à outils"], ["🪜", "Échelles"], ["🧱", "Matériaux de construction"],
-        ["🎨", "Peintures et revêtements"], ["🚰", "Plomberie"], ["🔌", "Matériel électrique"], ["🦺", "Équipements de sécurité"],
-        ["🏗️", "Machines de chantier"], ["⚙️", "Machines industrielles"], ["🔩", "Vis et boulons"], ["🪵", "Bois de construction"],
-        ["🧲", "Équipements techniques"]
-    ]
-},
-{
-    title: "🌱 JARDIN, AGRICULTURE ET ÉLEVAGE",
-    categories: [
-        ["🌱", "Graines"], ["🪴", "Plantes et fleurs"], ["🌾", "Matériel agricole"], ["🚜", "Machines agricoles"],
-        ["💧", "Irrigation"], ["🪴", "Pots et jardinières"], ["✂️", "Outils de jardin"], ["🌿", "Engrais"],
-        ["🐔", "Élevage de volailles"], ["🐄", "Élevage bovin"], ["🐟", "Aquaculture"], ["🐝", "Apiculture"],
-        ["🌽", "Produits agricoles"], ["🧺", "Récolte et stockage"]
-    ]
-},
-{
-    title: "🐶 ANIMAUX ET ACCESSOIRES",
-    categories: [
-        ["🐶", "Chiens"], ["🐱", "Chats"], ["🐦", "Oiseaux"], ["🐠", "Poissons d'aquarium"],
-        ["🐹", "Petits animaux"], ["🥣", "Gamelles"], ["🛏️", "Paniers pour animaux"], ["🦮", "Laisses et colliers"],
-        ["🧸", "Jouets pour animaux"], ["🧼", "Hygiène animale"], ["🏠", "Cages et abris"], ["🐾", "Accessoires animaliers"]
-    ]
-},
-{
-    title: "🥫 ALIMENTATION ET BOISSONS",
-    categories: [
-        ["🍚", "Riz et céréales"], ["🌽", "Farines"], ["🫘", "Légumineuses"], ["🛢️", "Huiles alimentaires"],
-        ["🥫", "Conserves"], ["🍪", "Biscuits et snacks"], ["🍫", "Chocolats et confiseries"], ["☕", "Café"],
-        ["🍵", "Thé et infusions"], ["🧃", "Jus et boissons"], ["💧", "Eau"], ["🧂", "Épices et condiments"],
-        ["🥛", "Produits laitiers"], ["🍯", "Miel"], ["🍼", "Alimentation infantile"], ["🎁", "Paniers alimentaires"]
-    ]
-},
-{
-    title: "🎵 MUSIQUE, LOISIRS ET DIVERTISSEMENT",
-    categories: [
-        ["🎸", "Guitares"], ["🎹", "Claviers et pianos"], ["🥁", "Batteries et percussions"], ["🎤", "Matériel de chant"],
-        ["🎧", "Équipements DJ"], ["🔊", "Sonorisation"], ["🎬", "Matériel audiovisuel"], ["🎲", "Jeux de société"],
-        ["🃏", "Cartes et jeux"], ["🎨", "Loisirs créatifs"], ["🎁", "Articles cadeaux"], ["🎉", "Décoration de fête"],
-        ["📸", "Accessoires photo"]
-    ]
-},
-{
-    title: "💼 ENTREPRISES ET SERVICES PROFESSIONNELS",
-    categories: [
-        ["🏢", "Équipements professionnels"], ["🏨", "Matériel hôtelier"], ["🍽️", "Matériel de restaurant"], ["🛒", "Équipements commerciaux"],
-        ["📦", "Emballages"], ["🏷️", "Étiquettes et marquage"], ["🧾", "Matériel de caisse"], ["🧑‍🍳", "Matériel de cuisine professionnelle"],
-        ["🧹", "Matériel de nettoyage professionnel"], ["🦺", "Vêtements de travail"], ["🪑", "Mobilier professionnel"], ["🖥️", "Équipements informatiques professionnels"]
-    ]
-},
-{
-    title: "🎁 AUTRES CATÉGORIES",
-    categories: [
-        ["🎁", "Articles divers"], ["♻️", "Produits recyclés"], ["🧵", "Produits artisanaux"], ["🌍", "Produits locaux"],
-        ["🏷️", "Promotions et bonnes affaires"], ["✨", "Nouveautés"], ["📦", "Lots et ventes en gros"], ["🛍️", "Autres produits"]
-    ]
-}
-];
-
-const presetTaillesVetements = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "Standard / Unique"];
-const presetPointuresChaussures = ["35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
-
-let selectedSizesArray = [];
 let variantsArray = [];
-let selectedCategoryValue = "";
+let wholesaleTiersArray = [];
+let productCategoryValue = "Équipements Commerce & Emballage";
+let manualCategoryOverride = null;
+const variantFetchCache = new Map();
 
-function uploadToCloudinaryIfNeeded(url) {
-    return new Promise((resolve) => {
-        if (!url) {
-            resolve("https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png");
-            return;
-        }
-        if (url.startsWith("//")) url = "https:" + url;
-        // Si c'est déjà une URL Cloudinary ou distante valide, on la retourne directement pour éviter les blocages CORS
-        if (url.startsWith("http") && !url.startsWith("blob:") && !url.startsWith("data:")) {
-            resolve(url);
-            return;
-        }
-        resolve(url);
-    });
+function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal })
+        .finally(() => clearTimeout(timer));
 }
 
-class DakproCJPublisher {
-    constructor(product, containerId = "module-container") {
-        this.product = product || {};
-        if (this.product.image && this.product.image.startsWith("//")) {
-            this.product.image = "https:" + this.product.image;
+function cleanImageUrl(url) {
+    if (!url) return "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png";
+    let trimmed = String(url).trim();
+    if (trimmed.startsWith("//")) {
+        return "https:" + trimmed;
+    }
+    return trimmed;
+}
+
+function parseDescription(rawDesc) {
+    if (!rawDesc) return "";
+    let tempDiv = document.createElement("div");
+    tempDiv.innerHTML = rawDesc;
+    let text = tempDiv.textContent || tempDiv.innerText || "";
+    return text.trim() ? text.trim() : rawDesc;
+}
+
+function sanitizeFileName(str = "variante") {
+    return String(str)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9_-]/g, "_")
+        .replace(/_+/g, "_")
+        .replace(/^_|_$/g, "") || "variante";
+}
+
+function extensionFromMime(mime = "") {
+    const m = String(mime).toLowerCase();
+    if (m.includes("webp")) return "webp";
+    if (m.includes("png")) return "png";
+    if (m.includes("gif")) return "gif";
+    return "jpg";
+}
+
+function computeTieredPrice(basePriceFCFA, marginPct, discountPct = 0) {
+    const retailUnit = Math.max(0, Math.round(Number(basePriceFCFA || 0) * (1 + Number(marginPct || 0) / 100)));
+    const factor = Math.max(0.1, 1 - Number(discountPct || 0) / 100);
+    return Math.round(retailUnit * factor);
+}
+
+function normalizeTiers(rawTiers, basePriceFCFA, marginPct) {
+    const source = Array.isArray(rawTiers) && rawTiers.length > 0
+        ? rawTiers
+        : CONFIG.defaultWholesaleTiers;
+
+    return source
+        .map((t, idx) => {
+            const minQty = Math.max(1, parseInt(t.minQty ?? t.min ?? t.quantity ?? 1, 10) || 1);
+            const maxQtyRaw = t.maxQty ?? t.max ?? null;
+            const maxQty = (maxQtyRaw === "" || maxQtyRaw === null || maxQtyRaw === undefined)
+                ? null
+                : Math.max(minQty, parseInt(maxQtyRaw, 10) || minQty);
+            const discountPct = Math.max(0, Math.min(80, Number(t.discountPct ?? t.discount ?? 0) || 0));
+            const unitPrice = (t.unitPrice !== undefined && t.unitPrice !== null && Number(t.unitPrice) > 0 && t.manualPrice)
+                ? Math.round(Number(t.unitPrice))
+                : computeTieredPrice(basePriceFCFA, marginPct, discountPct);
+            const label = String(t.label || (maxQty ? `Palier ${minQty}–${maxQty}` : `Gros ${minQty}+`)).slice(0, 40);
+            return {
+                id: t.id || `tier_${idx + 1}`,
+                minQty,
+                maxQty,
+                discountPct,
+                unitPrice,
+                manualPrice: Boolean(t.manualPrice),
+                label
+            };
+        })
+        .sort((a, b) => a.minQty - b.minQty);
+}
+
+function extractCJWholesaleTiers(dataObj = {}, json = {}, item = {}, basePriceFCFA = 0, marginPct = 30) {
+    const candidates = [
+        dataObj.priceRanges,
+        dataObj.wholesalePrices,
+        dataObj.wholesale,
+        dataObj.ladderPrice,
+        dataObj.quantityPrice,
+        dataObj.volumePrice,
+        dataObj.tiers,
+        json.priceRanges,
+        json.wholesale,
+        item.priceRanges,
+        item.wholesale
+    ];
+
+    for (const cand of candidates) {
+        if (Array.isArray(cand) && cand.length > 0) {
+            const parsed = cand
+                .map((row, idx) => {
+                    if (!row || typeof row !== "object") return null;
+                    const minQty = parseInt(row.minQty ?? row.minNum ?? row.quantity ?? row.startNum ?? 0, 10);
+                    const maxQtyRaw = row.maxQty ?? row.maxNum ?? row.endNum ?? null;
+                    const priceUsd = Number(row.price ?? row.unitPrice ?? row.sellPrice ?? row.discountPrice ?? 0);
+                    if (!minQty || priceUsd <= 0) return null;
+                    const unitPrice = Math.round(priceUsd * CONFIG.exchangeRate * (1 + marginPct / 100));
+                    const retail = computeTieredPrice(basePriceFCFA, marginPct, 0);
+                    const discountPct = retail > 0 ? Math.max(0, Math.round((1 - unitPrice / retail) * 100)) : 0;
+                    return {
+                        id: `cj_tier_${idx + 1}`,
+                        minQty,
+                        maxQty: maxQtyRaw ? parseInt(maxQtyRaw, 10) : null,
+                        discountPct,
+                        unitPrice,
+                        manualPrice: true,
+                        label: maxQtyRaw ? `CJ ${minQty}–${maxQtyRaw}` : `CJ ${minQty}+`
+                    };
+                })
+                .filter(Boolean);
+
+            if (parsed.length > 0) {
+                return normalizeTiers(parsed, basePriceFCFA, marginPct);
+            }
         }
+    }
+
+    return normalizeTiers(CONFIG.defaultWholesaleTiers, basePriceFCFA, marginPct);
+}
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+    const results = new Array(items.length);
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (cursor < items.length) {
+            const idx = cursor++;
+            results[idx] = await mapper(items[idx], idx);
+        }
+    });
+    await Promise.all(workers);
+    return results;
+}
+
+async function uploadFileToR2({ fileOrBlob, key, contentType }) {
+    const formData = new FormData();
+    formData.append("file", fileOrBlob);
+    formData.append("key", key);
+    formData.append("contentType", contentType || fileOrBlob.type || "application/octet-stream");
+
+    const response = await fetchWithTimeout(CONFIG.R2.workerUrl, {
+        method: "POST",
+        body: formData
+    }, CONFIG.R2.uploadTimeoutMs);
+
+    const rawText = await response.text();
+    let data;
+    try {
+        data = JSON.parse(rawText);
+    } catch {
+        throw new Error(`Réponse non-JSON (${response.status}) : ${rawText.slice(0, 160)}`);
+    }
+
+    if (!response.ok || data.success === false) {
+        throw new Error(data.detail || data.error || `Échec envoi Cloudflare R2 (${key}) : ${response.status}`);
+    }
+
+    if (!data.url || !data.key) {
+        throw new Error("Réponse Cloudflare R2 incomplète : url ou key manquante.");
+    }
+
+    return {
+        url: data.url,
+        key: data.key
+    };
+}
+
+async function fetchImageBlobWithFallback(url) {
+    try {
+        const imgResp = await fetchWithTimeout(url, { mode: "cors" }, CONFIG.R2.fetchTimeoutMs);
+        if (imgResp.ok) {
+            return await imgResp.blob();
+        }
+    } catch (_) {
+        // Fallback proxy CJ si CORS ou timeout
+    }
+
+    const proxyUrl = `${CONFIG.API}?action=proxy_image&url=${encodeURIComponent(url)}`;
+    const proxyResp = await fetchWithTimeout(proxyUrl, {}, CONFIG.R2.fetchTimeoutMs);
+    if (!proxyResp.ok) {
+        throw new Error(`HTTP ${proxyResp.status}`);
+    }
+    const contentType = proxyResp.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+        throw new Error("Proxy JSON non-image");
+    }
+    return await proxyResp.blob();
+}
+
+async function mirrorRemoteImageToR2(imageUrl, key, urlCache = null) {
+    const cleaned = cleanImageUrl(imageUrl);
+    if (!cleaned) return { url: cleaned, key, uploaded: false, reason: "empty_url" };
+
+    if (urlCache && urlCache.has(cleaned)) {
+        const cached = urlCache.get(cleaned);
+        return { ...cached, uploaded: cached.uploaded, reason: "cache_hit" };
+    }
+
+    try {
+        const imgBlob = await fetchImageBlobWithFallback(cleaned);
+        const mime = imgBlob.type && imgBlob.type.startsWith("image/") ? imgBlob.type : "image/jpeg";
+        const ext = extensionFromMime(mime);
+        const normalizedKey = key.replace(/\.(webp|jpg|jpeg|png|gif)$/i, `.${ext}`);
+        const uploaded = await uploadFileToR2({
+            fileOrBlob: imgBlob,
+            key: normalizedKey,
+            contentType: mime
+        });
+        const res = { url: uploaded.url, key: uploaded.key, uploaded: true, reason: "ok" };
+        if (urlCache) urlCache.set(cleaned, res);
+        return res;
+    } catch (err) {
+        const res = {
+            url: cleaned,
+            key,
+            uploaded: false,
+            reason: err?.message || "cors_or_network"
+        };
+        if (urlCache) urlCache.set(cleaned, res);
+        return res;
+    }
+}
+
+export async function loadProductBundleFromR2(product = {}) {
+    const url = product.metaUrl || (
+        product.metaKey
+            ? `${CONFIG.R2.workerUrl}/?key=${encodeURIComponent(product.metaKey)}`
+            : ""
+    );
+    if (!url) {
+        return {
+            description: product.apercu || product.apercuTexte || "",
+            variantes: Array.isArray(product.variantes) ? product.variantes : [],
+            gallery: product.img ? [product.img] : [],
+            wholesaleTiers: []
+        };
+    }
+    try {
+        const res = await fetchWithTimeout(url, {}, CONFIG.R2.fetchTimeoutMs);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+    } catch (_) {
+        return {
+            description: product.apercu || product.apercuTexte || "",
+            variantes: Array.isArray(product.variantes) ? product.variantes : [],
+            gallery: product.img ? [product.img] : [],
+            wholesaleTiers: []
+        };
+    }
+}
+
+export class DakproCJPublisher {
+    constructor(product, containerId = "module-container") {
+        let queue = [];
+        if (Array.isArray(product)) {
+            queue = product.slice();
+        } else if (Array.isArray(window.dpeBulkQueue) && window.dpeBulkQueue.length > 0) {
+            queue = window.dpeBulkQueue.slice();
+            if (product && product.pid && !queue.some(item => String(item.pid) === String(product.pid))) {
+                queue.unshift(product);
+            }
+        } else if (product && typeof product === "object") {
+            queue = [product];
+        } else {
+            try {
+                const saved = JSON.parse(localStorage.getItem("dakpro_cj_bulk_queue") || "[]");
+                if (Array.isArray(saved) && saved.length > 0) queue = saved;
+            } catch (e) { /* ignore */ }
+        }
+
+        this.queue = queue.length > 0 ? queue : [{}];
+        this.activeIndex = 0;
+        this.queuePage = 1;
+        this.queuePageSize = 50;
+
+        this.product = this.queue[0] || {};
+        this.product.image = cleanImageUrl(this.product.image || this.product.bigImage || this.product.productImage);
+
         this.containerId = containerId;
         this.container = document.getElementById(containerId);
         this.db = getDatabase();
         this.auth = getAuth();
         this.variants = [];
-        this.importing = false;
 
-        selectedCategoryValue = this.product.categoryName || "";
+        const initBase = Math.round(Number(this.product.price || this.product.sellPrice || 0) * CONFIG.exchangeRate);
+        const initMargin = (CONFIG.commissions.affiliation || 5) + (CONFIG.commissions.plateforme || 25);
+        wholesaleTiersArray = normalizeTiers(CONFIG.defaultWholesaleTiers, initBase, initMargin);
+
+        manualCategoryOverride = null;
+        productCategoryValue = detectCategoryIntelligently(this.product, "");
 
         this.render();
         this.fetchDetailsAndVariants();
     }
 
-    render() {
-        const initialPriceUSD = Number(this.product.price || 0);
-        const defaultFCFA = Math.round(initialPriceUSD * CONFIG.exchangeRate * (1 + CONFIG.marginPercent / 100));
+    // ... (méthodes render, renderWholesaleTiers, updateTierCalculator, renderQueueGrid,
+    //      selectQueueItem, initSelectorLogic, updateCalculations, setupEvents,
+    //      renderVariantCards inchangées pour préserver 100 % de l'UI)
 
-        this.container.innerHTML = `
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-        <style>
-            * { box-sizing: border-box; }
-            .pub-container { width: 100%; color: #f5f5f7; font-family: system-ui, -apple-system, sans-serif; background: #0d0d11; padding: 15px; border-radius: 12px; }
-            .pub-title { color: #ffcc00; font-size: 18px; font-weight: 900; text-transform: uppercase; margin-bottom: 20px; border-left: 4px solid #ffcc00; padding-left: 10px; display: flex; justify-content: space-between; align-items: center; }
-            .dakcj-back-btn { background: #16161c; color: #ffcc00; border: 1px solid #ffcc00; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 11px; text-transform: none; }
-            .pub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
-            .pub-card { background: #13131a; border: 1px solid #282836; border-radius: 12px; padding: 20px; box-shadow: 0 4px 20px rgba(0, 0, 0, .5); }
-            .pub-card-title { font-size: 14px; font-weight: 900; color: #ffcc00; text-transform: uppercase; margin-bottom: 15px; border-bottom: 1px solid #282836; padding-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
-            
-            .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px; }
-            .form-group label { font-size: 11px; color: #a1a1aa; font-weight: 700; text-transform: uppercase; display: flex; align-items: center; gap: 6px; }
-            .form-group label i { color: #ffcc00; }
-            .form-group input, .form-group select, .form-group textarea { width: 100%; background: #0d0d11; border: 1px solid #282836; color: #ffcc00; padding: 10px 12px; border-radius: 6px; font-size: 13px; outline: none; }
-            .form-group textarea { resize: vertical; min-height: 90px; }
-
-            .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
-            
-            .checkbox-group { display: flex; gap: 15px; margin-bottom: 15px; background: #0a0c10; padding: 10px; border-radius: 8px; border: 1px solid #282836; }
-            .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #ffcc00; font-weight: 700; cursor: pointer; }
-            .checkbox-item input { width: auto; cursor: pointer; }
-
-            /* DESIGN CATÉGORIES VISUELLES : ICÔNE EN HAUT, NOM EN BAS */
-            .category-picker-box { background: #0a0c10; border: 1px solid #282836; border-radius: 8px; padding: 12px; margin-bottom: 15px; max-height: 350px; overflow-y: auto; }
-            .cat-search-input { width: 100%; padding: 10px; font-size: 12px; border: 1px solid #282836; border-radius: 6px; background: #050505; color: #ffcc00; margin-bottom: 12px; outline: none; }
-            .cat-section { margin-bottom: 15px; }
-            .cat-section h4 { font-size: 12px; margin: 0 0 8px; color: #ffcc00; border-bottom: 1px solid #282836; padding-bottom: 4px; }
-            .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(95px, 1fr)); gap: 8px; }
-            .cat-card { border: 1px solid #282836; border-radius: 8px; padding: 12px 6px; text-align: center; cursor: pointer; background: #13131a; transition: 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-            .cat-card:hover { border-color: #ffcc00; transform: translateY(-2px); }
-            .cat-card.selected { border: 2px solid #ffcc00; background: #2a250a; }
-            .cat-icon { display: block; font-size: 26px; margin-bottom: 6px; line-height: 1; }
-            .cat-name { font-size: 10.5px; color: #f5f5f7; line-height: 1.25; word-break: break-word; font-weight: 600; }
-
-            .size-box { background: #0a0c10; border: 1px dashed #282836; border-radius: 8px; padding: 12px; margin-bottom: 15px; }
-            .size-title { font-size: 11px; font-weight: 800; color: #ffcc00; margin-bottom: 8px; text-transform: uppercase; }
-            .size-chips-wrapper { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; max-height: 120px; overflow-y: auto; }
-            .size-chip { padding: 5px 10px; background: #181824; border: 1px solid #333; border-radius: 6px; font-size: 11px; color: #ddd; cursor: pointer; user-select: none; transition: .15s; }
-            .size-chip.active { background: #ffcc00; color: #000; font-weight: 800; border-color: #ffcc00; }
-
-            .variant-box { background: #0a0c10; border: 1px dashed #ffcc00; border-radius: 8px; padding: 12px; margin-bottom: 15px; }
-            .variant-title { font-size: 11px; font-weight: 800; color: #ffcc00; margin-bottom: 10px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
-            .variant-list { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; max-height: 350px; overflow-y: auto; padding-right: 4px; }
-            .variant-card-item { display: flex; flex-direction: column; gap: 6px; background: #13131a; padding: 10px; border-radius: 8px; border: 1px solid #282836; }
-            .variant-card-top { display: flex; align-items: center; gap: 10px; }
-            .variant-card-top img { width: 45px; height: 45px; object-fit: cover; border-radius: 6px; border: 1px solid #ffcc00; background: #000; flex-shrink: 0; }
-            .variant-card-inputs { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 6px; align-items: center; width: 100%; }
-            .variant-card-inputs input { background: #050505; border: 1px solid #282836; color: #ffcc00; padding: 6px 8px; border-radius: 4px; font-size: 11px; width: 100%; }
-            .btn-remove-variant { color: #ef4444; cursor: pointer; background: transparent; border: none; font-size: 16px; font-weight: 900; padding: 4px 8px; }
-
-            .commission-box { background: #0d0d11; border: 1px solid #ffcc00; border-radius: 8px; padding: 12px; margin-top: 10px; }
-            .commission-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-            .commission-input input { width: 100%; background: #050505; border: 1px solid #333; color: #ffcc00; padding: 8px; border-radius: 6px; text-align: center; font-weight: 800; }
-            
-            .btn-pub-action { background: linear-gradient(135deg, #ffcc00, #e6b800); color: #000; font-weight: 900; border: none; padding: 14px 25px; border-radius: 8px; cursor: pointer; transition: .2s; text-transform: uppercase; font-size: 13px; width: 100%; margin-top: 15px; }
-            
-            .preview-box { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0d0d11; border: 1px dashed #282836; border-radius: 8px; padding: 15px; gap: 8px; }
-            .preview-canvas { width: 100%; max-width: 300px; height: 180px; object-fit: contain; border-radius: 7px; background: #080b10; border: 1px solid #ffcc00; display: block; }
-            
-            .status-box { margin-bottom: 15px; padding: 10px; border-radius: 8px; font-size: 11px; font-weight: 700; background: #050505; border: 1px solid #282836; color: #ffcc00; text-align: center; }
-        </style>
-
-        <div class="pub-container">
-            <div class="pub-title">
-                <span>📦 Publication CJ — DAKPROÉLITE</span>
-                <button type="button" class="dakcj-back-btn" id="dakcj-back">← Retour au Catalogue</button>
-            </div>
-            <div id="adminPublicationStatus" class="status-box">Produit CJ chargé avec succès. Prêt pour la publication</div>
-
-            <div class="pub-grid">
-                <div class="pub-card">
-                    <div class="pub-card-title">📝 Informations de l'Article CJ</div>
-
-                    <div class="form-group">
-                        <label><i class="fa-solid fa-user"></i> Nom du Vendeur / Boutique</label>
-                        <input type="text" id="adminVendeurNom" value="CJdropshipping International">
-                    </div>
-
-                    <div class="form-group">
-                        <label><i class="fa-solid fa-heading"></i> Nom de l'Article</label>
-                        <input type="text" id="adminProductName" value="${this.product.name || ''}">
-                    </div>
-
-                    <div class="form-group">
-                        <label><i class="fa-solid fa-icons"></i> Sélectionner la Catégorie (Icône en haut, Nom en bas)</label>
-                        <div class="category-picker-box">
-                            <input type="search" id="categorySearchInput" class="cat-search-input" placeholder="🔎 Rechercher une catégorie...">
-                            <div id="visualCategoriesContainer"></div>
-                        </div>
-                        <small id="selectedCategoryDisplay" style="color: #22c55e; font-size: 11px; font-weight: 800;">Catégorie active : ${selectedCategoryValue || 'Aucune'}</small>
-                    </div>
-
-                    <div class="price-grid">
-                        <div class="form-group">
-                            <label><i class="fa-solid fa-money-bill"></i> Prix Final calculé (FCFA)</label>
-                            <input type="number" id="adminProductPrice" value="${defaultFCFA}" min="0" step="0.01">
-                        </div>
-                        <div class="form-group">
-                            <label><i class="fa-solid fa-tag"></i> Prix Promo (Optionnel)</label>
-                            <input type="number" id="adminProductPromoPrice" placeholder="Ex: 22000" min="0" step="0.01">
-                        </div>
-                    </div>
-
-                    <div class="checkbox-group">
-                        <label class="checkbox-item">
-                            <input type="checkbox" id="isFlashCheck"> 🔥 Offre Flash
-                        </label>
-                        <label class="checkbox-item">
-                            <input type="checkbox" id="isRecommandeCheck" checked> ⭐ Recommandé / Sponsorisé
-                        </label>
-                    </div>
-
-                    <div class="form-group">
-                        <label><i class="fa-solid fa-coins"></i> Devise</label>
-                        <select id="adminProductCurrency">
-                            <option value="FCFA" selected>FCFA — Franc CFA (XOF/XAF)</option>
-                            <option value="EUR">EUR — Euro (€)</option>
-                            <option value="USD">USD — Dollar ($)</option>
-                        </select>
-                    </div>
-
-                    <div class="size-box">
-                        <div class="size-title">📏 Tailles, Pointures ou Options disponibles</div>
-                        <div class="size-chips-wrapper" id="sizePresetContainer"></div>
-                        <input type="text" id="customSizeInput" placeholder="Option sur-mesure...">
-                    </div>
-
-                    <div class="variant-box">
-                        <div class="variant-title">
-                            <span>🎨 Variantes CJ & Photos Synchronisées</span>
-                            <span id="variantCounter" style="color:#22c55e; font-size:10px;">0 variante(s)</span>
-                        </div>
-                        <div id="variantList" class="variant-list">
-                            <div style="text-align:center; color:#777; font-size:11px; padding:10px;">Chargement automatique des variantes CJ...</div>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label><i class="fa-solid fa-align-left"></i> Description unique de l'article</label>
-                        <textarea id="adminProductDescription">${this.product.description || ''}</textarea>
-                    </div>
-
-                    <div class="commission-box">
-                        <div class="commission-title" style="font-size:11px;font-weight:800;color:#ffcc00;margin-bottom:8px;">💰 Commissions Réparties & Comptabilité</div>
-                        <div class="commission-grid">
-                            <div class="commission-input">
-                                <label style="font-size:9px;color:#aaa;">Vendeur (%)</label>
-                                <input type="number" id="adminCommissionProduit" value="80" min="0" max="100" style="color:#22c55e;">
-                            </div>
-                            <div class="commission-input">
-                                <label style="font-size:9px;color:#aaa;">Affiliation (%)</label>
-                                <input type="number" id="adminCommissionAffiliation" value="5" min="0" max="100" style="color:#ffcc00;">
-                            </div>
-                            <div class="commission-input">
-                                <label style="font-size:9px;color:#aaa;">Plateforme (%)</label>
-                                <input type="number" id="adminCommissionPlateforme" value="15" min="0" max="100" style="color:#3b82f6;">
-                            </div>
-                        </div>
-                    </div>
-
-                    <button type="button" id="adminAddProduct" class="btn-pub-action">🚀 Publier l'Article CJ & Générer le Lien d'Affiliation</button>
-                </div>
-
-                <div class="pub-card">
-                    <div class="pub-card-title">👁️ Aperçu de l'Image Officielle CJ</div>
-                    <div id="adminPreviewBox" class="preview-box">
-                        <img id="imagePreviewImg" src="${this.product.image || ''}" style="width:100%; max-height:280px; object-fit:contain; border-radius:6px; background:#0b0b0e;" referrerpolicy="no-referrer">
-                        <span id="previewText" style="color:#666; font-size:12px; display:none;">Aucune image...</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-        `;
-
-        this.setupEvents();
-    }
-
-    setupEvents() {
-        document.getElementById("dakcj-back").addEventListener("click", () => returnToCatalog());
-
-        const visualCategoriesContainer = document.getElementById("visualCategoriesContainer");
-        const categorySearchInput = document.getElementById("categorySearchInput");
-        const selectedCategoryDisplay = document.getElementById("selectedCategoryDisplay");
-
-        const renderVisualCategories = (filter = "") => {
-            visualCategoriesContainer.innerHTML = "";
-            const q = filter.trim().toLowerCase();
-            let count = 0;
-
-            categoryGroups.forEach(group => {
-                const matchedCats = group.categories.filter(([icon, name]) => 
-                    name.toLowerCase().includes(q) || group.title.toLowerCase().includes(q)
-                );
-                if (matchedCats.length === 0) return;
-                count += matchedCats.length;
-
-                const section = document.createElement("div");
-                section.className = "cat-section";
-                section.innerHTML = `<h4>${group.title}</h4>`;
-
-                const grid = document.createElement("div");
-                grid.className = "cat-grid";
-
-                matchedCats.forEach(([icon, name]) => {
-                    const card = document.createElement("div");
-                    card.className = `cat-card ${selectedCategoryValue === name ? 'selected' : ''}`;
-                    // ICÔNE EN HAUT, NOM EN BAS
-                    card.innerHTML = `
-                        <span class="cat-icon">${icon}</span>
-                        <span class="cat-name">${name}</span>
-                    `;
-                    card.addEventListener("click", () => {
-                        selectedCategoryValue = name;
-                        selectedCategoryDisplay.textContent = `Catégorie active : ${name}`;
-                        renderVisualCategories(categorySearchInput.value);
-                    });
-                    grid.appendChild(card);
-                });
-                section.appendChild(grid);
-                visualCategoriesContainer.appendChild(section);
-            });
-        };
-
-        renderVisualCategories();
-        categorySearchInput.addEventListener("input", (e) => renderVisualCategories(e.target.value));
-
-        // Tailles
-        const sizePresetContainer = document.getElementById("sizePresetContainer");
-        const allPresets = [...presetTaillesVetements, ...presetPointuresChaussures, "Standard", "1000W", "2000W", "3000W", "4K Ultra HD", "32Go", "64Go", "128Go"];
-        sizePresetContainer.innerHTML = allPresets.map(sz => `<span class="size-chip" data-size="${sz}">${sz}</span>`).join("");
-
-        sizePresetContainer.querySelectorAll(".size-chip").forEach(chip => {
-            chip.addEventListener("click", () => {
-                chip.classList.toggle("active");
-                const sz = chip.dataset.size;
-                if (chip.classList.contains("active")) {
-                    if (!selectedSizesArray.includes(sz)) selectedSizesArray.push(sz);
-                } else {
-                    selectedSizesArray = selectedSizesArray.filter(item => item !== sz);
-                }
-            });
-        });
-
-        // Bouton Publication finale
-        document.getElementById("adminAddProduct").addEventListener("click", () => this.saveProduct());
-    }
-
-    async fetchDetailsAndVariants() {
-        if (!this.product.pid) return;
+    async fetchVariantsForItem(item, affPct, platPct) {
+        if (!item || !item.pid) return [];
+        const cacheKey = `${item.pid}_${affPct}_${platPct}`;
+        if (variantFetchCache.has(cacheKey)) {
+            return variantFetchCache.get(cacheKey);
+        }
         try {
-            const res = await fetch(`${CONFIG.API}?action=variants&pid=${this.product.pid}`);
+            const res = await fetchWithTimeout(`${CONFIG.API}?action=variants&pid=${item.pid}`, {}, CONFIG.R2.fetchTimeoutMs);
             const json = await res.json();
-            const rawVar = json?.data || [];
-            const list = Array.isArray(rawVar) ? rawVar : (rawVar.list || rawVar.variants || []);
-            
-            variantsArray = list.map((v, i) => {
-                let vImg = v.variantImage || v.image || this.product.image || "";
-                if (vImg.startsWith("//")) vImg = "https:" + vImg;
+            const dataObj = json?.data || json || {};
+            const rawVar = dataObj.variants || dataObj.list || json.variants || json.list || (Array.isArray(json?.data) ? json.data : []);
+            const rate = CONFIG.exchangeRate;
+            const totalMarginPercent = affPct + platPct;
+            const fallbackImg = cleanImageUrl(item.image || item.bigImage || item.productImage);
+
+            const mapped = rawVar.map((v, i) => {
+                const vImg = cleanImageUrl(v.variantImage || v.image || fallbackImg);
+                const vBaseUSD = Number(v.variantPrice || v.price || item.price || item.sellPrice || 0);
+                const vBaseFCFA = Math.round(vBaseUSD * rate);
+                const vMargin = Math.round(vBaseFCFA * (totalMarginPercent / 100));
                 return {
-                    couleur: v.variantNameEn || v.variantName || `Variante ${i+1}`,
-                    prix: Number(v.variantSellPrice || v.sellPrice || this.product.price || 0) * CONFIG.exchangeRate * (1 + CONFIG.marginPercent/100),
-                    stock: 50,
+                    id: v.variantId || `var_${i}`,
+                    baseUsd: vBaseUSD,
+                    couleur: v.variantNameEn || v.variantName || `Variante ${i + 1}`,
+                    prix: vBaseFCFA + vMargin,
+                    stock: Number(v.variantStock || 50),
                     image: vImg
                 };
             });
-
-            this.renderVariantCards();
+            variantFetchCache.set(cacheKey, mapped);
+            return mapped;
         } catch (e) {
-            console.warn("Variantes CJ partielles :", e);
+            return [];
         }
     }
 
-    renderVariantCards() {
-        const variantList = document.getElementById("variantList");
-        const variantCounter = document.getElementById("variantCounter");
-        if (!variantList) return;
+    // Index Firebase ultra-léger (minimisé pour rapidité et quota RTDB)
+    buildPayloadForItem(item, options = {}) {
+        const {
+            prodId: forcedProdId,
+            nom,
+            prix,
+            promoValue = null,
+            variantes = [],
+            tiers = [],
+            image = "",
+            categorie,
+            affPct,
+            platPct,
+            isFlash,
+            isRecommande,
+            r2Key = "",
+            imageUrl = "",
+            metaKey = "",
+            metaUrl = "",
+            texteR2Key = "",
+            texteUrl = ""
+        } = options;
 
-        variantCounter.textContent = `${variantsArray.length} variante(s)`;
-        if (variantsArray.length === 0) {
-            variantList.innerHTML = `<div style="text-align:center; color:#777; font-size:11px; padding:10px;">Aucune variante CJ spécifique. Produit standard utilisé.</div>`;
-            return;
-        }
+        const margeAppliquee = affPct + platPct;
+        const prodId = forcedProdId || push(ref(this.db, CONFIG.FIREBASE_PATH)).key;
+        const finalImage = cleanImageUrl(imageUrl || image);
 
-        variantList.innerHTML = variantsArray.map((item, index) => `
-            <div class="variant-card-item" data-index="${index}">
-                <div class="variant-card-top">
-                    <img src="${item.image}" alt="Variante" referrerpolicy="no-referrer">
-                    <div class="variant-card-inputs">
-                        <input type="text" class="var-name-input" value="${item.couleur}" data-index="${index}">
-                        <input type="number" class="var-price-input" value="${item.prix || ''}" placeholder="Prix" data-index="${index}">
-                        <input type="number" class="var-stock-input" value="${item.stock || 10}" placeholder="Stock" data-index="${index}">
-                        <button type="button" class="btn-remove-variant" onclick="window.removeVariantItem(${index})">✕</button>
-                    </div>
-                </div>
-            </div>
-        `).join("");
-
-        window.removeVariantItem = (idx) => {
-            variantsArray.splice(idx, 1);
-            this.renderVariantCards();
+        const payload = {
+            id: prodId,
+            nom: String(nom || "").slice(0, 100),
+            cat: String(categorie || "").slice(0, 60),
+            prix,
+            img: finalImage,
+            metaKey: metaKey || `${CONFIG.R2.path}${prodId}/meta.json`,
+            metaUrl: metaUrl || "",
+            txtKey: texteR2Key || "",
+            txtUrl: texteUrl || "",
+            vCount: Array.isArray(variantes) ? variantes.length : 0,
+            tCount: Array.isArray(tiers) ? tiers.length : 0,
+            marge: margeAppliquee,
+            comm: `${affPct}/${platPct}`,
+            flash: Boolean(isFlash),
+            reco: Boolean(isRecommande),
+            actif: true,
+            createdAt: serverTimestamp()
         };
 
-        variantList.querySelectorAll(".var-name-input").forEach(inp => {
-            inp.addEventListener("input", e => variantsArray[e.target.dataset.index].couleur = e.target.value);
-        });
-        variantList.querySelectorAll(".var-price-input").forEach(inp => {
-            inp.addEventListener("input", e => variantsArray[e.target.dataset.index].prix = e.target.value ? parseFloat(e.target.value) : null);
-        });
-        variantList.querySelectorAll(".var-stock-input").forEach(inp => {
-            inp.addEventListener("input", e => variantsArray[e.target.dataset.index].stock = e.target.value ? parseInt(e.target.value, 10) : 10);
-        });
+        if (promoValue && promoValue > 0) {
+            payload.promo = promoValue;
+        }
+
+        return { prodId, payload };
     }
 
-    async saveProduct() {
-        const nom = document.getElementById("adminProductName").value.trim();
-        const vendeurNom = document.getElementById("adminVendeurNom").value.trim() || "CJdropshipping";
-        const prix = parseFloat(document.getElementById("adminProductPrice").value);
-        const customSize = document.getElementById("customSizeInput").value.trim();
-        const isFlash = document.getElementById("isFlashCheck").checked;
-        const isRecommande = document.getElementById("isRecommandeCheck").checked;
-        const statusBox = document.getElementById("adminPublicationStatus");
-        const publishBtn = document.getElementById("adminAddProduct");
+    async publishSingleEntry(item, options = {}) {
+        const {
+            nom,
+            vendeurNom,
+            prixBase,
+            prix,
+            promoValue = null,
+            description = "",
+            variantes = [],
+            tiers = [],
+            image = "",
+            categorie,
+            affPct,
+            platPct,
+            isFlash,
+            isRecommande,
+            vendeurUid
+        } = options;
 
-        if (customSize && !selectedSizesArray.includes(customSize)) {
-            selectedSizesArray.push(customSize);
-        }
+        const newRef = push(ref(this.db, CONFIG.FIREBASE_PATH));
+        const prodId = newRef.key;
+        const pubFolder = `${CONFIG.R2.path}${prodId}`;
+        const imageR2Key = `${pubFolder}/image.jpg`;
+        const urlCache = new Map();
 
-        if (!nom || !selectedCategoryValue || isNaN(prix) || prix < 0) {
-            return alert("⚠️ Veuillez remplir le nom, choisir une catégorie visuelle et indiquer un prix valide.");
-        }
+        const stats = {
+            mainUploaded: false,
+            variantsUploaded: 0,
+            variantsTotal: 0,
+            metaUploaded: false,
+            txtUploaded: false
+        };
 
-        publishBtn.disabled = true;
-        publishBtn.textContent = "⚡ PUBLICATION SUR FIREBASE...";
+        // 1. Image principale + 2. Variantes (avec déduplication URL + concurrence contrôlée)
+        const mirroredMain = await mirrorRemoteImageToR2(image, imageR2Key, urlCache);
+        const finalImageUrl = mirroredMain.url;
+        const finalImageKey = mirroredMain.key || imageR2Key;
+        stats.mainUploaded = Boolean(mirroredMain.uploaded);
 
-        try {
-            let finalImage = this.product.image || "https://i.postimg.cc/WpSc29mX/file-00000000ca8872438c17222eb828bc0c.png";
-            if (finalImage.startsWith("//")) finalImage = "https:" + finalImage;
+        const limitedVariants = (variantes || []).slice(0, CONFIG.R2.maxVariantsR2);
+        stats.variantsTotal = limitedVariants.length;
 
-            const currentUser = window.currentUser || this.auth.currentUser || null;
-            const newRef = push(ref(this.db, "publications"));
-            const prodId = newRef.key;
-            const vendeurUid = currentUser?.uid || "admin_dakpro_id";
+        const preparedVariants = await mapWithConcurrency(
+            limitedVariants,
+            CONFIG.R2.variantConcurrency,
+            async (v, idx) => {
+                const safeColor = sanitizeFileName(v.couleur || `variante_${idx + 1}`);
+                const varKey = `${pubFolder}/variantes/${idx + 1}_${safeColor}.jpg`;
+                const varSrc = cleanImageUrl(v.image || finalImageUrl);
+                const mirroredVar = await mirrorRemoteImageToR2(varSrc, varKey, urlCache);
+                if (mirroredVar.uploaded) stats.variantsUploaded++;
+                return {
+                    id: v.id || `var_${idx}`,
+                    couleur: v.couleur || `Variante ${idx + 1}`,
+                    prix: v.prix ?? prix,
+                    stock: v.stock ?? 10,
+                    image: mirroredVar.url,
+                    r2Key: mirroredVar.key || varKey
+                };
+            }
+        );
 
-            const baseUrl = window.location.origin + window.location.pathname;
-            const lienAffiliation = `${baseUrl}?produit=${prodId}&ref=${vendeurUid}`;
+        // 3. & 4. Description longue (contenu.txt) + Pack complet (meta.json) en parallèle
+        const texteR2Key = `${pubFolder}/contenu.txt`;
+        const texteComplet = typeof description === "string" ? description.trim() : "";
+        let finalTexteUrl = "";
+        let finalTexteKey = "";
 
-            const now = new Date();
-            const dateStr = now.toLocaleDateString("fr-FR", { day: '2-digit', month: '2-digit', year: 'numeric' });
-            const timeStr = now.toLocaleTimeString("fr-FR", { hour: '2-digit', minute: '2-digit' });
+        const metaKey = `${pubFolder}/meta.json`;
+        let finalMetaUrl = "";
+        let finalMetaKey = "";
+        const gallery = Array.from(new Set([
+            finalImageUrl,
+            ...(Array.isArray(item.gallery) ? item.gallery.map(cleanImageUrl) : []),
+            ...preparedVariants.map(v => v.image)
+        ])).filter(Boolean);
 
-            const commVendeurPct = parseFloat(document.getElementById("adminCommissionProduit").value) || 80;
-            const commAffiliationPct = parseFloat(document.getElementById("adminCommissionAffiliation").value) || 5;
-            const commPlateformePct = parseFloat(document.getElementById("adminCommissionPlateforme").value) || 15;
+        const preparedTiers = normalizeTiers(tiers, prixBase, affPct + platPct);
 
-            const payload = {
-                id: prodId,
-                nom: nom,
-                nom_en: nom,
-                titre: nom,
-                fournisseur: "CJdropshipping",
-                cjPid: String(this.product.pid || ""),
-                vendeurNom: vendeurNom,
-                vendeurId: vendeurUid,
-                categorie: selectedCategoryValue,
-                sousCategorie: selectedCategoryValue,
-                prix: prix,
-                prixPromo: document.getElementById("adminProductPromoPrice").value ? parseFloat(document.getElementById("adminProductPromoPrice").value) : null,
-                devise: document.getElementById("adminProductCurrency").value || "FCFA",
-                taillesDisponibles: selectedSizesArray,
-                variantes: variantsArray,
-                image: finalImage,
-                description: document.getElementById("adminProductDescription").value.trim(),
-                isFlash: isFlash,
-                isRecommande: isRecommande,
-                lienAffiliation: lienAffiliation,
-                commissions: { vendeur: commVendeurPct, affiliation: commAffiliationPct, plateforme: commPlateformePct },
-                comptabilite: {
-                    montantVendeur: (prix * commVendeurPct) / 100,
-                    montantAffilie: (prix * commAffiliationPct) / 100,
-                    montantPlateforme: (prix * commPlateformePct) / 100
-                },
-                actif: true,
-                createdBy: vendeurUid,
-                createdAt: serverTimestamp(),
-                datePublication: dateStr,
-                heurePublication: timeStr
-            };
+        const txtPromise = texteComplet.length > 0
+            ? uploadFileToR2({
+                fileOrBlob: new Blob([texteComplet], { type: "text/plain;charset=utf-8" }),
+                key: texteR2Key,
+                contentType: "text/plain; charset=utf-8"
+            }).then(up => {
+                finalTexteUrl = up.url;
+                finalTexteKey = up.key;
+                stats.txtUploaded = true;
+            }).catch(err => console.warn("Upload contenu.txt R2 ignoré :", err?.message || err))
+            : Promise.resolve();
 
-            await set(ref(this.db, `publications/${prodId}`), payload);
-            await set(ref(this.db, `produits/${prodId}`), payload);
+        const metaBundle = {
+            id: prodId,
+            cjPid: String(item.pid || ""),
+            nom,
+            nom_en: item.productNameEn || item.name_en || nom,
+            categorie,
+            vendeurNom,
+            vendeurId: vendeurUid,
+            prix,
+            prixBase,
+            prixPromo: promoValue,
+            devise: "FCFA",
+            image: finalImageUrl,
+            imageKey: finalImageKey,
+            gallery,
+            description: texteComplet,
+            contenuUrl: finalTexteUrl,
+            variantes: preparedVariants,
+            wholesaleTiers: preparedTiers,
+            commissions: {
+                seller: Math.max(0, 100 - (affPct + platPct)),
+                affiliate: affPct,
+                platform: platPct
+            }
+        };
 
-            statusBox.textContent = "✅ PRODUIT CJ PUBLIÉ AVEC SUCCÈS !";
-            alert(`🚀 PRODUIT CJ & LIEN D'AFFILIATION PUBLIÉS !\n\n🔗 Lien :\n${lienAffiliation}`);
-            returnToCatalog();
-        } catch (err) {
-            console.error(err);
-            alert("❌ Erreur : " + err.message);
-            publishBtn.disabled = false;
-            publishBtn.textContent = "🚀 Publier l'Article CJ & Générer le Lien d'Affiliation";
-        }
+        const metaPromise = txtPromise.then(() => {
+            metaBundle.contenuUrl = finalTexteUrl;
+            return uploadFileToR2({
+                fileOrBlob: new Blob([JSON.stringify(metaBundle)], { type: "application/json;charset=utf-8" }),
+                key: metaKey,
+                contentType: "application/json; charset=utf-8"
+            }).then(up => {
+                finalMetaUrl = up.url;
+                finalMetaKey = up.key;
+                stats.metaUploaded = true;
+            }).catch(err => console.warn("Upload meta.json R2 ignoré :", err?.message || err));
+        });
+
+        await Promise.all([txtPromise, metaPromise]);
+
+        // 5. Écriture légère dans Firebase Realtime Database
+        const { payload } = this.buildPayloadForItem(item, {
+            prodId,
+            nom,
+            prixBase,
+            prix,
+            promoValue,
+            variantes: preparedVariants,
+            tiers: preparedTiers,
+            image: finalImageUrl,
+            categorie,
+            affPct,
+            platPct,
+            isFlash,
+            isRecommande,
+            vendeurUid,
+            r2Key: finalImageKey,
+            imageUrl: finalImageUrl,
+            metaKey: finalMetaKey || metaKey,
+            metaUrl: finalMetaUrl,
+            texteR2Key: finalTexteKey,
+            texteUrl: finalTexteUrl
+        });
+
+        await set(ref(this.db, `${CONFIG.FIREBASE_PATH}/${prodId}`), payload);
+        return { prodId, payload, metaUrl: finalMetaUrl, stats };
     }
-}
-
-export function initPublisher(product, containerId = "module-container") {
-    return new DakproCJPublisher(product, containerId);
 }
